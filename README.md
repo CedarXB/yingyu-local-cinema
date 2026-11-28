@@ -31,7 +31,7 @@
 ### 克隆并启动
 
 ```powershell
-git clone https://github.com/lxb-alex/yingyu-local-cinema.git
+git clone https://github.com/CedarXB/yingyu-local-cinema.git
 cd yingyu-local-cinema
 ```
 
