@@ -1,0 +1,57 @@
+{
+  "date": "2026-10-29",
+  "scope": "In-app browser responsive viewport; no actual phone or wireless/full-film test.",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "checks": [
+    {
+      "quality": "720p",
+      "width": 1280,
+      "height": 720,
+      "paused": true,
+      "rate": 1,
+      "fullMovieTime": "18:14"
+    },
+    {
+      "quality": "480p",
+      "currentTime": 0,
+      "height": 480,
+      "paused": true,
+      "rate": 1.5,
+      "readyState": 4,
+      "width": 853,
+      "fullMovieTime": "18:14"
+    },
+    {
+      "quality": "320p",
+      "currentTime": 47.447608,
+      "height": 320,
+      "paused": false,
+      "rate": 1.5,
+      "readyState": 4,
+      "width": 569,
+      "fullMovieTime": "19:02"
+    }
+  ],
+  "notes": [
+    "Browser videoWidth is display width including sample aspect ratio: encoded 852/568 pixels appeared as 853/569; FFprobe encoded dimensions are recorded separately.",
+    "Quality and speed menus were mutually exclusive; 480p preserved pause, 18:14 position and 1.5x; 320p played and advanced full timeline."
+  ],
+  "landscape": {
+    "requestedViewport": {
+      "width": 844,
+      "height": 390
+    },
+    "actualContentWidth": 829,
+    "documentScrollWidth": 829,
+    "controlsWidth": 480,
+    "controlsScrollWidth": 480,
+    "horizontalOverflow": false
+  },
+  "tests": {
+    "total": 45,
+    "passed": 45
+  }
+}

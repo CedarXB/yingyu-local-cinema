@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><bitmap android:src="@drawable/cinema_banner" android:gravity="fill" /></item>
+    <item><shape><solid android:color="#40061114" /></shape></item>
+    <item android:width="74dp" android:height="74dp" android:gravity="center"
+        android:drawable="@drawable/ic_launcher" />
+</layer-list>

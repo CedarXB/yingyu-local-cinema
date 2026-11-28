@@ -1,0 +1,13 @@
+node_modules/
+config/
+cache/
+dist/
+runtime/*.exe
+.runtime/
+test-results/
+*.log
+tv/.gradle/
+tv/local.properties
+tv/**/build/
+*.jks
+*.keystore

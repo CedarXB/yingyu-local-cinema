@@ -1,0 +1,164 @@
+{
+  "verifiedAt": "2026-11-02T17:22:03.877Z",
+  "scope": "Isolated loopback server; actual user MP4 short-segment decoding, not a full-film or physical TV test",
+  "sourceFilesModified": false,
+  "results": [
+    {
+      "name": "神 偷 奶 爸（3部）/1.mp4",
+      "targetSeconds": 0,
+      "bytes": 2994192989,
+      "sourceFirstPacket": {
+        "pts_time": "0.000000",
+        "dts_time": "-340.459500"
+      },
+      "readyMs": 831,
+      "outputStreams": [
+        {
+          "codec_name": "hevc",
+          "width": 1920,
+          "height": 1040,
+          "pix_fmt": "yuv420p10le",
+          "start_time": "0.083000"
+        },
+        {
+          "codec_name": "aac",
+          "channels": 2
+        }
+      ],
+      "decodedFrames": 72,
+      "audioMeanDb": -91,
+      "initialSegmentsRetained": true
+    },
+    {
+      "name": "神 偷 奶 爸（3部）/1.mp4",
+      "targetSeconds": 60,
+      "bytes": 2994192989,
+      "sourceFirstPacket": {
+        "pts_time": "0.000000",
+        "dts_time": "-340.459500"
+      },
+      "readyMs": 812,
+      "outputStreams": [
+        {
+          "codec_name": "hevc",
+          "width": 1920,
+          "height": 1040,
+          "pix_fmt": "yuv420p10le",
+          "start_time": "0.083000"
+        },
+        {
+          "codec_name": "aac",
+          "channels": 2
+        }
+      ],
+      "decodedFrames": 192,
+      "audioMeanDb": -63,
+      "initialSegmentsRetained": true
+    },
+    {
+      "name": "神 偷 奶 爸（3部）/2.mp4",
+      "targetSeconds": 0,
+      "bytes": 3473065844,
+      "sourceFirstPacket": {
+        "pts_time": "0.000000",
+        "dts_time": "-2.121500"
+      },
+      "readyMs": 853,
+      "outputStreams": [
+        {
+          "codec_name": "hevc",
+          "width": 1920,
+          "height": 1038,
+          "pix_fmt": "yuv420p10le",
+          "start_time": "0.083000"
+        },
+        {
+          "codec_name": "aac",
+          "channels": 2
+        }
+      ],
+      "decodedFrames": 72,
+      "audioMeanDb": -91,
+      "initialSegmentsRetained": true
+    },
+    {
+      "name": "神 偷 奶 爸（3部）/2.mp4",
+      "targetSeconds": 60,
+      "bytes": 3473065844,
+      "sourceFirstPacket": {
+        "pts_time": "0.000000",
+        "dts_time": "-2.121500"
+      },
+      "readyMs": 700,
+      "outputStreams": [
+        {
+          "codec_name": "hevc",
+          "width": 1920,
+          "height": 1038,
+          "pix_fmt": "yuv420p10le",
+          "start_time": "0.083000"
+        },
+        {
+          "codec_name": "aac",
+          "channels": 2
+        }
+      ],
+      "decodedFrames": 192,
+      "audioMeanDb": -26.3,
+      "initialSegmentsRetained": true
+    },
+    {
+      "name": "神 偷 奶 爸（3部）/3.mp4",
+      "targetSeconds": 0,
+      "bytes": 3230937508,
+      "sourceFirstPacket": {
+        "pts_time": "0.000000",
+        "dts_time": "-0.953667"
+      },
+      "readyMs": 892,
+      "outputStreams": [
+        {
+          "codec_name": "hevc",
+          "width": 1920,
+          "height": 1080,
+          "pix_fmt": "yuv420p10le",
+          "start_time": "0.083000"
+        },
+        {
+          "codec_name": "aac",
+          "channels": 2
+        }
+      ],
+      "decodedFrames": 72,
+      "audioMeanDb": -91,
+      "initialSegmentsRetained": true
+    },
+    {
+      "name": "神 偷 奶 爸（3部）/3.mp4",
+      "targetSeconds": 60,
+      "bytes": 3230937508,
+      "sourceFirstPacket": {
+        "pts_time": "0.000000",
+        "dts_time": "-0.953667"
+      },
+      "readyMs": 645,
+      "outputStreams": [
+        {
+          "codec_name": "hevc",
+          "width": 1920,
+          "height": 1080,
+          "pix_fmt": "yuv420p10le",
+          "start_time": "0.083000"
+        },
+        {
+          "codec_name": "aac",
+          "channels": 2,
+          "start_time": "1.128000"
+        }
+      ],
+      "decodedFrames": 192,
+      "audioMeanDb": -25.1,
+      "initialSegmentsRetained": true
+    }
+  ]
+}

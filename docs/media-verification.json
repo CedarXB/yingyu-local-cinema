@@ -1,0 +1,182 @@
+{
+  "testedAt": "2026-10-28T15:33:11.388Z",
+  "ffmpegVersion": "ffmpeg version 6.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2023 the FFmpeg developers",
+  "method": "真实源文件按目标时间生成短段HLS；拼接init与首分片，FFprobe检查轨道；FFmpeg实际解码一帧及AAC音频volumedetect。未听音频，非全片测试。",
+  "results": [
+    {
+      "sample": "霍比特人",
+      "sourceSize": 81245590858,
+      "start": 1094.9,
+      "passed": true,
+      "source": {
+        "video": {
+          "index": 0,
+          "codec": "hevc",
+          "width": 3840,
+          "height": 2160,
+          "pixelFormat": "yuv420p10le",
+          "profile": "Main 10"
+        },
+        "audio": {
+          "index": 1,
+          "codec": "truehd",
+          "channels": 8,
+          "sampleRate": 48000,
+          "language": "eng",
+          "title": "The.Hobbit.An.Unexpected.Journey.2012.EXTENDED.2160p.BluRay.REMUX.HEVC.DTS-HD.MA.TrueHD.7.1.Atmos-FGT"
+        },
+        "duration": 10949.462
+      },
+      "readyMs": 906,
+      "session": {
+        "mode": "hls",
+        "videoMode": "copy",
+        "offset": 1094.9,
+        "rate": 1
+      },
+      "output": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "hevc",
+            "codec_type": "video",
+            "width": 3840,
+            "height": 2160
+          },
+          {
+            "codec_name": "aac",
+            "codec_type": "audio",
+            "sample_rate": "48000",
+            "channels": 2
+          }
+        ],
+        "format": {
+          "duration": "4.671000"
+        }
+      },
+      "videoFrameDecoded": true,
+      "audioAnalysis": {
+        "samples": 417792,
+        "meanVolumeDb": -30.2,
+        "maxVolumeDb": -10.2
+      }
+    },
+    {
+      "sample": "别云间",
+      "sourceSize": 367452392,
+      "start": 30,
+      "passed": true,
+      "source": {
+        "video": {
+          "index": 0,
+          "codec": "h264",
+          "width": 1280,
+          "height": 720,
+          "pixelFormat": "yuv420p",
+          "profile": "High"
+        },
+        "audio": {
+          "index": 1,
+          "codec": "aac",
+          "channels": 2,
+          "sampleRate": 44100,
+          "language": "und",
+          "title": null
+        },
+        "duration": 2553.335867
+      },
+      "readyMs": 568,
+      "session": {
+        "mode": "hls",
+        "videoMode": "copy",
+        "offset": 30,
+        "rate": 1
+      },
+      "output": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 1280,
+            "height": 720
+          },
+          {
+            "codec_name": "aac",
+            "codec_type": "audio",
+            "sample_rate": "48000",
+            "channels": 2
+          }
+        ],
+        "format": {
+          "duration": "4.160000"
+        }
+      },
+      "videoFrameDecoded": true,
+      "audioAnalysis": {
+        "samples": 389120,
+        "meanVolumeDb": -20.2,
+        "maxVolumeDb": -4.3
+      }
+    },
+    {
+      "sample": "大黄蜂",
+      "sourceSize": 1261435444,
+      "start": 30,
+      "passed": true,
+      "source": {
+        "video": {
+          "index": 0,
+          "codec": "h264",
+          "width": 1920,
+          "height": 1080,
+          "pixelFormat": "yuv420p",
+          "profile": "High"
+        },
+        "audio": {
+          "index": 1,
+          "codec": "aac",
+          "channels": 2,
+          "sampleRate": 44100,
+          "language": "und",
+          "title": null
+        },
+        "duration": 6559.983
+      },
+      "readyMs": 663,
+      "session": {
+        "mode": "hls",
+        "videoMode": "copy",
+        "offset": 30,
+        "rate": 1
+      },
+      "output": {
+        "programs": [],
+        "streams": [
+          {
+            "codec_name": "h264",
+            "codec_type": "video",
+            "width": 1920,
+            "height": 1080
+          },
+          {
+            "codec_name": "aac",
+            "codec_type": "audio",
+            "sample_rate": "48000",
+            "channels": 2
+          }
+        ],
+        "format": {
+          "duration": "5.163984"
+        }
+      },
+      "videoFrameDecoded": true,
+      "audioAnalysis": {
+        "samples": 489472,
+        "meanVolumeDb": -27.3,
+        "maxVolumeDb": -13.5
+      }
+    }
+  ],
+  "activeSessionsAfterCleanup": 0
+}

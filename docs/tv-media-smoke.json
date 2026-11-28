@@ -1,0 +1,125 @@
+{
+  "date": "2026-10-29",
+  "scope": "Current HTTP backend plus FFmpeg/FFprobe regression. Not Android/Hisense playback, speaker listening or full-film verification.",
+  "sourceFilesModified": false,
+  "results": [
+    {
+      "sample": "霍比特人",
+      "sizeBytes": 81245590858,
+      "sourceDuration": 10949.462,
+      "audioTracks": 7,
+      "subtitleTracks": 20,
+      "sourceDefaultAudio": "truehd",
+      "range": {
+        "status": 206,
+        "bytes": 1024,
+        "contentRange": "bytes 0-1023/81245590858"
+      },
+      "firstSegmentReadyMs": 347,
+      "output": [
+        {
+          "codec_name": "hevc",
+          "codec_type": "video",
+          "width": 3840,
+          "height": 2160
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "sample_rate": "48000",
+          "channels": 2
+        }
+      ],
+      "decodedFrames": 192,
+      "audioMeanDb": -28.9,
+      "audioMaxDb": -10.2
+    },
+    {
+      "sample": "别云间",
+      "sizeBytes": 367452392,
+      "sourceDuration": 2553.335867,
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "sourceDefaultAudio": "aac",
+      "range": {
+        "status": 206,
+        "bytes": 1024,
+        "contentRange": "bytes 0-1023/367452392"
+      },
+      "firstSegmentReadyMs": 206,
+      "output": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 1280,
+          "height": 720
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "sample_rate": "48000",
+          "channels": 2
+        }
+      ],
+      "decodedFrames": 191,
+      "audioMeanDb": -22.1,
+      "audioMaxDb": -6.4
+    },
+    {
+      "sample": "大黄蜂",
+      "sizeBytes": 1261435444,
+      "sourceDuration": 6559.983,
+      "audioTracks": 1,
+      "subtitleTracks": 0,
+      "sourceDefaultAudio": "aac",
+      "range": {
+        "status": 206,
+        "bytes": 1024,
+        "contentRange": "bytes 0-1023/1261435444"
+      },
+      "firstSegmentReadyMs": 427,
+      "output": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video",
+          "width": 1920,
+          "height": 1080
+        },
+        {
+          "codec_name": "aac",
+          "codec_type": "audio",
+          "sample_rate": "48000",
+          "channels": 2
+        }
+      ],
+      "decodedFrames": 109,
+      "audioMeanDb": -28.7,
+      "audioMaxDb": -12
+    }
+  ],
+  "sampleSeconds": 8,
+  "longGop": {
+    "sample": "大黄蜂",
+    "targetSeconds": 655.9983,
+    "firstVideoPacketPtsSeconds": 3.646016,
+    "firstAudioPacketPtsSeconds": 0,
+    "reason": "Next copied video keyframe occurs after target; first 3 seconds contain audio but no decoded video frames.",
+    "prerollExperiments": [
+      {
+        "prepareSeconds": 4,
+        "targetDecodedSeconds": 3,
+        "frames": 75,
+        "audioMeanDb": -27.6,
+        "serverFirstSegmentReadyMs": 501
+      },
+      {
+        "prepareSeconds": 6,
+        "targetDecodedSeconds": 3,
+        "frames": 75,
+        "audioMeanDb": -27.5,
+        "serverFirstSegmentReadyMs": 241
+      }
+    ],
+    "scope": "FFmpeg input preroll experiment only; not a measurement of Media3/Hisense first-frame latency."
+  }
+}

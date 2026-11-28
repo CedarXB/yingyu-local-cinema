@@ -1,0 +1,80 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'cn.yingyu.tv'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'cn.yingyu.tv'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        debug {
+            // Keep this private local key to install future builds as updates.
+            storeFile rootProject.file('../.runtime/android-build/signing/yingyu-tv-debug.jks')
+            storePassword 'android'
+            keyAlias 'yingyu-tv-debug'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+            debuggable false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            def testHome = rootProject.file('../.runtime/android-build/test-home')
+            def testTemp = rootProject.file('../.runtime/android-build/test-tmp')
+            doFirst { testHome.mkdirs(); testTemp.mkdirs() }
+            systemProperty 'user.home', testHome.absolutePath
+            systemProperty 'java.io.tmpdir', testTemp.absolutePath
+            systemProperty 'maven.repo.local', rootProject.file('../.runtime/android-build/robolectric-m2').absolutePath
+            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+            ['http.proxyHost', 'http.proxyPort', 'https.proxyHost', 'https.proxyPort', 'http.nonProxyHosts'].each { name ->
+                if (System.getProperty(name)) systemProperty name, System.getProperty(name)
+            }
+            if (System.getProperty('https.proxyHost')) {
+                systemProperty 'robolectric.dependency.proxy.host', System.getProperty('https.proxyHost')
+                systemProperty 'robolectric.dependency.proxy.port', System.getProperty('https.proxyPort')
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.8.0'
+    implementation 'androidx.media3:media3-ui:1.8.0'
+    implementation 'androidx.media3:media3-session:1.8.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
