@@ -2,7 +2,6 @@ node_modules/
 config/
 cache/
 dist/
-runtime/*.exe
 .runtime/
 test-results/
 *.log
