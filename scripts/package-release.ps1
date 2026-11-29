@@ -26,7 +26,7 @@ $inputs = @(
     'public/vendor/hls.min.js', 'public/vendor/qrcode.mjs', 'public/vendor/HLS-LICENSE.txt', 'public/vendor/NOTICE.md',
     'server/index.mjs', 'server/media-pipeline.mjs', 'server/library-display.mjs', 'server/discovery.mjs', 'server/launch.mjs', 'server/stop.mjs',
     'runtime/ffmpeg.exe', 'runtime/ffprobe.exe', 'runtime/COPYING.GPLv3.txt', 'runtime/README.md',
-    '启动播放器.bat', '停止播放器.bat'
+    '启动播放器.exe', '启动播放器.bat', '停止播放器.bat'
 )
 foreach ($name in $inputs) {
     $target = Join-Path $stage $name

@@ -35,7 +35,7 @@ git clone https://github.com/CedarXB/yingyu-local-cinema.git
 cd yingyu-local-cinema
 ```
 
-1. **启动服务**：双击根目录的 `启动播放器.bat`（或运行 `npm start`），服务就绪后自动打开浏览器 `http://localhost:9527`（默认端口 `9527`）。
+1. **启动服务**：双击根目录的 `启动播放器.exe`（无黑框且带应用图标，可直接右键创建桌面快捷方式；也保留了 `启动播放器.bat` 或 `npm start` 作为备用），服务就绪后自动打开浏览器 `http://localhost:9527`（默认端口 `9527`）。
 2. **设置片库目录**：点击右上角“影院设置”，填入电脑上的本地视频目录（如 `D:\Movies`），保存后即开始扫描。
 3. **局域网手机观看**：确保手机与电脑处于同一局域网，点击顶部“手机访问”扫码或在手机浏览器输入页面显示的局域网 IP 地址即可访问。
 4. **停止服务**：关闭浏览器标签页后服务仍在后台运行，双击 `停止播放器.bat`（或在命令行按 `Ctrl + C`）即可安全保存进度并退出。
@@ -61,7 +61,8 @@ server/                   Node.js HTTP 服务、目录解析、FFmpeg/HLS 媒体
 runtime/                  内置 Windows x64 FFmpeg / FFprobe 运行工具与开源许可声明
 scripts/                  Windows 绿色免安装版打包脚本（package-release.ps1）与发布校验
 tv/                       原生 Android TV 客户端 Gradle 工程源码与说明（见 tv/README.md）
-启动播放器.bat            Windows 一键后台启动并拉起浏览器
+启动播放器.exe            Windows 原生无黑框启动器（带应用图标，方便创建快捷方式）
+启动播放器.bat            Windows 批处理备用启动脚本
 停止播放器.bat            Windows 优雅停止本地服务实例
 ```
 
@@ -87,6 +88,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-release.ps1
 
 - `config/settings.json`：服务端口、视频目录与缓存开关设置；
 - `cache/progress.json`：开启缓存时的本地观看进度记录。
+
+## 更新日志
+
+查看版本变更记录：[`CHANGELOG.md`](CHANGELOG.md)。
 
 ## 第三方许可声明
 

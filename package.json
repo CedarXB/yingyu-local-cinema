@@ -1,6 +1,6 @@
 {
   "name": "yingyu-local-cinema",
-  "version": "0.4.2",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "映屿 · 局域网本地视频播放器",
