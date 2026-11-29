@@ -1189,26 +1189,36 @@ input:focus-visible {
 }
 .episode-badge-overlay {
   position: absolute;
-  left: 10px;
-  bottom: 10px;
-  z-index: 2;
-  display: inline-flex;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(9, 16, 26, 0.78);
-  border: 1px solid rgba(94, 245, 204, 0.4);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  justify-content: center;
+  gap: 4px;
+  background: linear-gradient(180deg, rgba(8, 15, 24, 0.28), rgba(8, 15, 24, 0.74));
+  color: #ffffff;
+  text-align: center;
   pointer-events: none;
+  transition: opacity 0.2s;
 }
 .episode-badge-num {
-  font-size: 11px;
+  font-size: clamp(32px, 3.6vw, 44px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.75), 0 0 22px rgba(94, 245, 204, 0.35);
+}
+.episode-badge-text {
+  font-size: 15px;
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: #b7fff0;
-  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+.media-card:hover .episode-badge-overlay,
+.media-card:focus-visible .episode-badge-overlay {
+  opacity: 0.22;
 }
 .list-view .episode-badge-overlay {
   display: none;
@@ -1231,6 +1241,10 @@ input:focus-visible {
   gap: 8px;
   margin-top: auto;
   padding-top: 2px;
+}
+.media-card .card-meta span:nth-child(2) {
+  color: #8bfce0;
+  font-weight: 500;
 }
 .format-badge {
   position: absolute;
@@ -1269,9 +1283,9 @@ input:focus-visible {
   position: absolute;
   bottom: 0;
   left: 0;
-  height: 3px;
+  height: 4px;
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  box-shadow: 0 0 10px rgba(94, 245, 204, 0.55);
+  box-shadow: 0 0 10px rgba(94, 245, 204, 0.65);
   z-index: 3;
 }
 .media-grid.list-view {

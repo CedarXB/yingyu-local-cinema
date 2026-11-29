@@ -625,3 +625,25 @@ test('supports homeBannerMode, widescreen banner artwork, lastPlayed, and flat y
     assert.equal(cached.length,1);
   }
 });
+
+test('preserves watch progress when folders or files are renamed without modifying file stats', async t => {
+  const {media,call,origin}=await fixture(t,'127.0.0.1');
+  await call('/api/settings',{mediaRoot:media});
+  const oldDir=path.join(media,'剧集','01 第一季');
+  await fs.mkdir(oldDir,{recursive:true});
+  await fs.writeFile(path.join(oldDir,'01.mp4'),Buffer.alloc(128,7));
+  await call('/api/refresh',{});
+
+  const before=await fetch(origin+'/api/library?recursive=true').then(r => r.json());
+  const ep=before.items.find(i => i.name==='01.mp4');
+  await call('/api/progress',{id:ep.id,position:99,duration:100});
+
+  const newDir=path.join(media,'剧集','第一季');
+  await fs.rename(oldDir,newDir);
+  await call('/api/refresh',{});
+
+  const after=await fetch(origin+'/api/library?grouped=true&directory='+encodeURIComponent('剧集')).then(r => r.json());
+  assert.equal(after.directories[0].watchedCount,1);
+  const eps=await fetch(origin+'/api/library?grouped=true&directory='+encodeURIComponent('剧集/第一季')).then(r => r.json());
+  assert.equal(eps.items[0].progress?.position,99);
+});

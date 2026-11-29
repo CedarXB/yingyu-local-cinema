@@ -672,9 +672,8 @@ function mediaCard(item, index, eager = false, showSeriesContext = false) {
   const duration = cached?.duration || item.progress?.duration;
   const unsupported = item.extension === "rmvb";
   const episodeMatch = libraryData?.current?.kind === "season" && /^第\s*(\d+)\s*集$/.exec(item.displayTitle || "");
-  const episodeNum = episodeMatch ? String(Number(episodeMatch[1])).padStart(2, "0") : "";
   const episodeOverlay = episodeMatch
-    ? `<div class="episode-badge-overlay" aria-hidden="true"><span class="episode-badge-num">EP ${episodeNum}</span></div>`
+    ? `<div class="episode-badge-overlay" aria-hidden="true"><span class="episode-badge-num">${Number(episodeMatch[1])}</span><span class="episode-badge-text">第 ${Number(episodeMatch[1])} 集</span></div>`
     : "";
   const classes = `media-card${item.posterUrl ? " artwork-card" : ""}${unsupported ? " unavailable-card" : ""}${episodeOverlay ? " episode-card" : ""}`;
   const content = `<div class="poster" style="--poster-bg:linear-gradient(140deg,${coverPalette[index % coverPalette.length]})"><span class="poster-monogram">${icon("film")}</span>${poster ? posterImageMarkup(poster, eager) : ""}${episodeOverlay}${unsupported ? '<span class="format-badge">原画不支持</span>' : `<span class="card-play">${icon("play")}</span>`}<span class="duration-badge">${duration ? formatTime(duration) : ""}</span>${progress ? `<span class="card-progress" style="width:${progress}%"></span>` : ""}</div><h3>${esc(title)}</h3><div class="card-meta"><span>${esc(details)}</span>${progress ? `<span>${progress > 98 ? "已看完" : `已观看 ${Math.floor(progress)}%`}</span>` : ""}</div>`;

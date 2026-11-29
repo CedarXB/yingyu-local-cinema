@@ -115,6 +115,30 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     const entry = history[item.id];
     return Boolean(entry?.duration > 0 && (entry.position / entry.duration) * 100 > 98);
   };
+  function migrateProgressHistory(nextIndex) {
+    if (!settings.cacheEnabled || !nextIndex.size) return;
+    const byFingerprint = new Map();
+    for (const item of nextIndex.values()) {
+      const fp = `${item.size}|${item.mtimeMs}`;
+      const bucket = byFingerprint.get(fp);
+      if (bucket) bucket.push(item);
+      else byFingerprint.set(fp, [item]);
+    }
+    let changed = false;
+    for (const [oldId, entry] of Object.entries(history)) {
+      if (nextIndex.has(oldId) || !entry?.fingerprint) continue;
+      const matches = byFingerprint.get(entry.fingerprint);
+      if (!matches || matches.length !== 1) continue;
+      const target = matches[0];
+      const existing = history[target.id];
+      if (!existing || Date.parse(entry.updatedAt) > Date.parse(existing.updatedAt)) {
+        history[target.id] = entry;
+      }
+      delete history[oldId];
+      changed = true;
+    }
+    if (changed) scheduleProgress();
+  }
   function countWatchedByDirectory() {
     const counts = new Map();
     if (!settings.cacheEnabled) return counts;
@@ -235,7 +259,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
           if (seasonName(dir.name)) parent.seasons++;
           parent.hasVersions ||= isVersionLabel(dir.name);
         }
-        if (generation === scanGeneration && !closed) { index = nextIndex; directories = nextDirectories; rootReal = real; scan = {scanning:false,error:skipped ? `${skipped} 项资源无法读取，已跳过` : null,count:index.size}; }
+        if (generation === scanGeneration && !closed) { index = nextIndex; directories = nextDirectories; rootReal = real; migrateProgressHistory(nextIndex); scan = {scanning:false,error:skipped ? `${skipped} 项资源无法读取，已跳过` : null,count:index.size}; }
       } catch (error) { if (generation === scanGeneration) { index = new Map(); directories = nextDirectories; rootReal = ''; scan = {scanning:false,error:error.message,count:0}; } }
     })();
     scanPromise = work; await work;
@@ -524,7 +548,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
         const {id,position,duration} = await bodyJSON(req);
         if (!index.has(id)) throw httpError(404,'视频已失效，请刷新视频库');
         if (!Number.isFinite(position) || !Number.isFinite(duration) || position < 0 || duration < 0 || position > duration+1) throw httpError(400,'播放进度无效');
-        if (settings.cacheEnabled) { history[id] = {position,duration,updatedAt:new Date().toISOString()}; pruneHistory(); scheduleProgress(); }
+        if (settings.cacheEnabled) { const item = index.get(id); history[id] = {position,duration,updatedAt:new Date().toISOString(),fingerprint:`${item.size}|${item.mtimeMs}`}; pruneHistory(); scheduleProgress(); }
         return json(res,200,{saved:settings.cacheEnabled});
       }
       if (route.startsWith('/media/') && ['GET','HEAD'].includes(req.method)) {
