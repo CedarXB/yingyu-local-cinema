@@ -10,6 +10,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { createApplication, parseRange } from './index.mjs';
 import { startDiscovery } from './discovery.mjs';
+import { sameProjectRoot } from './instance-utils.mjs';
 import { MediaPipeline } from './media-pipeline.mjs';
 
 async function availablePort() { const server = net.createServer(); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve)); const port = server.address().port; await new Promise(resolve=>server.close(resolve)); return port; }
@@ -469,4 +470,11 @@ test('multi-episode season folders share a single poster.jpg across episodes whi
   const colDir=(await call(`/api/library?grouped=true&directory=${encodeURIComponent('某合集')}`)).body;
   assert.equal(colDir.items[0].posterUrl,null);
   assert.equal(colDir.items[1].posterUrl,null);
+});
+
+test('sameProjectRoot matches Windows drive letter and path casing insensitively',()=>{
+  assert.equal(sameProjectRoot('e:\\projects\\本地网页播放器','E:\\projects\\本地网页播放器\\','win32'),true);
+  assert.equal(sameProjectRoot('e:\\projects\\本地网页播放器','D:\\projects\\本地网页播放器','win32'),false);
+  assert.equal(sameProjectRoot('/srv/Cinema','/srv/cinema','linux'),false);
+  assert.equal(sameProjectRoot(null,'E:\\projects\\本地网页播放器','win32'),false);
 });

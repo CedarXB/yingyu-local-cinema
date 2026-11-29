@@ -3,6 +3,7 @@ import fsSync from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { sameProjectRoot } from './instance-utils.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const configDir = path.join(root,'config');
@@ -13,7 +14,7 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
 async function running() {
   try {
     const instance = JSON.parse(await fs.readFile(instanceFile,'utf8'));
-    if (instance.projectRoot !== root || !Number.isInteger(instance.port)) return null;
+    if (!sameProjectRoot(instance.projectRoot, root) || !Number.isInteger(instance.port)) return null;
     for (const port of [...new Set([instance.port, instance.startupPort])]) {
       try { const response = await fetch(`http://localhost:${port}/api/health`,{signal:AbortSignal.timeout(700)}); const health = await response.json(); if (response.ok && health.service === 'local-cinema' && health.instanceId === instance.instanceId) return `http://localhost:${health.port}`; } catch {}
     }

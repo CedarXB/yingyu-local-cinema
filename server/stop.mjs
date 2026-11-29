@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sameProjectRoot } from './instance-utils.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const instanceFile = path.join(root,'config','instance.json');
@@ -9,7 +10,7 @@ try {
   let instance;
   try { instance = JSON.parse(await fs.readFile(instanceFile,'utf8')); }
   catch (error) { if (error.code === 'ENOENT') { console.log('播放器当前未运行。'); process.exit(0); } throw new Error('无法读取播放器实例信息；为避免关闭其他程序，已取消操作。'); }
-  if (instance.projectRoot !== root || typeof instance.instanceId !== 'string' || !instance.instanceId) throw new Error('实例信息与当前项目不匹配，已取消操作。');
+  if (!sameProjectRoot(instance.projectRoot, root) || typeof instance.instanceId !== 'string' || !instance.instanceId) throw new Error('实例信息与当前项目不匹配，已取消操作。');
   const ports = [...new Set([instance.port,instance.startupPort,...(Array.isArray(instance.activePorts) ? instance.activePorts : [])])].filter(port=>Number.isInteger(port) && port>0 && port<=65535);
   let matched = null;
   for (const port of ports) {
