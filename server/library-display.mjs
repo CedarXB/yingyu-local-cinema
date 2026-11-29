@@ -45,10 +45,12 @@ export async function describeFile(item, names, onlyVideo, withinRoot) {
       }
     } catch { /* A missing sidecar should not hide the video. */ }
   }
-  const matchingPoster = [...IMAGE_TYPES.keys()].map(ext=>lookup(`${stem}-poster${ext}`)).find(Boolean);
   const season = seasonName(folder);
-  const genericPoster = (onlyVideo || Boolean(season)) && [...IMAGE_TYPES.keys()].map(ext=>lookup(`poster${ext}`) || lookup(`folder${ext}`)).find(Boolean);
-  const poster = matchingPoster || genericPoster;
+  const pickArt = (keys) => [...IMAGE_TYPES.keys()].map((ext) => keys.map((k) => lookup(`${k}${ext}`)).find(Boolean)).find(Boolean);
+  const poster = pickArt([`${stem}-poster`]) || ((onlyVideo || Boolean(season)) && pickArt(['poster', 'folder'])) || null;
+  const banner = pickArt([`${stem}-backdrop`, `${stem}-background`, `${stem}-fanart`, `${stem}-banner`, `${stem}-thumb`])
+    || ((onlyVideo || Boolean(season)) && pickArt(['backdrop', 'background', 'fanart', 'banner', 'thumb']))
+    || null;
   const episode = season && /^(\d{1,3})$/.exec(stem)?.[1];
   const titledFolder = onlyVideo && folder && !isCollectionName(folder) && !isVersionLabel(folder);
   const titleSource = titledFolder ? folderTitle(folder) : stem;
@@ -56,5 +58,6 @@ export async function describeFile(item, names, onlyVideo, withinRoot) {
     displayTitle:title || (episode ? `第 ${Number(episode)} 集` : readableTitle(titleSource)),
     year:year || (episode ? yearPattern.exec(folder)?.[1] || null : yearPattern.exec(titleSource)?.[1] || yearPattern.exec(stem)?.[1] || null),
     poster:poster ? fileInFolder(poster) : null,
+    banner:banner ? fileInFolder(banner) : null,
   };
 }

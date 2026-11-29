@@ -564,3 +564,64 @@ test('artwork endpoint sets immutable cache headers, handles 304, caches resized
     await assert.rejects(fs.access(path.join(root,'cache','artwork')),{code:'ENOENT'});
   }
 });
+
+test('supports homeBannerMode, widescreen banner artwork, lastPlayed, and flat year-desc library sort', async t => {
+  const tools=resolveMediaTools(process.cwd());
+  const {root,media,call,origin}=await fixture(t,'127.0.0.1',{mediaPipelineOptions:{ffmpegPath:tools.ffmpeg,ffprobePath:tools.ffprobe,artworkThumbnailMinBytes:4096}});
+  const folderA=path.join(media,'Series A'), folderB=path.join(media,'Series B');
+  await fs.mkdir(folderA,{recursive:true});
+  await fs.mkdir(folderB,{recursive:true});
+  await fs.writeFile(path.join(folderA,'Old.Film.2010.mp4'),Buffer.alloc(32));
+  await fs.writeFile(path.join(folderA,'New.Film.2023.mp4'),Buffer.alloc(32));
+  await fs.writeFile(path.join(folderB,'Mid.Film.2018.mp4'),Buffer.alloc(32));
+
+  const bannerFile=path.join(folderA,'New.Film.2023-backdrop.jpg');
+  if (tools.ffmpeg) {
+    await execFileAsync(tools.ffmpeg,['-hide_banner','-nostdin','-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=1600x900:rate=1','-frames:v','1','-q:v','1',bannerFile]);
+  } else {
+    await fs.writeFile(bannerFile,Buffer.alloc(8192,1));
+  }
+
+  // Default homeBannerMode is 'none'
+  const initState=await fetch(origin+'/api/state').then(r => r.json());
+  assert.equal(initState.settings.homeBannerMode,'none');
+
+  await call('/api/settings',{mediaRoot:media});
+
+  // Toggle between spotlight, last_played, none; invalid mode returns 400
+  const spotRes=await call('/api/settings',{homeBannerMode:'spotlight'});
+  assert.equal(spotRes.status,200);
+  assert.equal(spotRes.body.settings.homeBannerMode,'spotlight');
+  const lastRes=await call('/api/settings',{homeBannerMode:'last_played'});
+  assert.equal(lastRes.status,200);
+  assert.equal(lastRes.body.settings.homeBannerMode,'last_played');
+  const invalidRes=await call('/api/settings',{homeBannerMode:'both'});
+  assert.equal(invalidRes.status,400);
+
+  await call('/api/refresh',{});
+
+  // Flat year-desc returns all items flatly ordered newest -> oldest with empty directories
+  const flat=await fetch(origin+'/api/library?recursive=true&sort=year-desc').then(r => r.json());
+  assert.equal(flat.directories.length,0);
+  const ourYears=flat.items.map(i => i.year).filter(Boolean);
+  assert.deepEqual(ourYears,['2023','2018','2010']);
+
+  const newFilm=flat.items.find(i => i.name==='New.Film.2023.mp4');
+  assert.ok(newFilm?.bannerUrl?.includes('kind=banner'));
+  const bannerResp=await fetch(origin+newFilm.bannerUrl);
+  assert.equal(bannerResp.status,200);
+  assert.equal(bannerResp.headers.get('cache-control'),'private, max-age=31536000, immutable');
+
+  // Recording progress updates lastPlayed on root library response
+  await call('/api/progress',{id:newFilm.id,position:45,duration:200});
+  const rootLib=await fetch(origin+'/api/library?grouped=true&shelves=true').then(r => r.json());
+  assert.equal(rootLib.lastPlayed?.id,newFilm.id);
+  assert.ok(rootLib.lastPlayed?.bannerUrl?.includes('kind=banner'));
+
+  // Valid banner thumbnail is kept during clearCache
+  await call('/api/cache/clear',{});
+  if (tools.ffmpeg) {
+    const cached=await fs.readdir(path.join(root,'cache','artwork'));
+    assert.equal(cached.length,1);
+  }
+});

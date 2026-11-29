@@ -17,7 +17,15 @@ const within = (root, target) => { const relative = path.relative(root, target);
 const isLoopback = (address = '') => address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 const hash = value => crypto.createHash('sha256').update(value).digest('hex').slice(0, 24);
 const artworkVersion = stat => `${stat.size.toString(36)}-${Math.trunc(stat.mtimeMs).toString(36)}`;
-const artworkUrl = (id, version) => id ? `/api/artwork/${id}${version ? `?v=${version}` : ''}` : null;
+const HOME_BANNER_MODES = new Set(['none', 'spotlight', 'last_played']);
+const artworkUrl = (id, version, kind = 'poster') => {
+  if (!id) return null;
+  const params = new URLSearchParams();
+  if (kind !== 'poster') params.set('kind', kind);
+  if (version) params.set('v', version);
+  const query = params.toString();
+  return `/api/artwork/${id}${query ? `?${query}` : ''}`;
+};
 
 export function parseRange(header, size) {
   if (!header) return null;
@@ -49,8 +57,9 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
   const instanceFile = path.join(configDir, 'instance.json');
   let settings;
   try { settings = JSON.parse(await fsp.readFile(settingsFile, 'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') throw new Error(`配置文件无法读取或已损坏：${error.message}`); settings = {version:1,mediaRoot:'',port:defaultPort,cacheEnabled:true}; await atomicJSON(settingsFile, settings); }
-  if (!Number.isInteger(settings.port) || settings.port < 1 || settings.port > 65535 || typeof settings.mediaRoot !== 'string' || typeof settings.cacheEnabled !== 'boolean') throw new Error('配置文件字段无效，请检查 config/settings.json');
+  catch (error) { if (error.code !== 'ENOENT') throw new Error(`配置文件无法读取或已损坏：${error.message}`); settings = {version:1,mediaRoot:'',port:defaultPort,cacheEnabled:true,homeBannerMode:'none'}; await atomicJSON(settingsFile, settings); }
+  if (settings && typeof settings === 'object' && settings.homeBannerMode === undefined) settings.homeBannerMode = 'none';
+  if (!Number.isInteger(settings.port) || settings.port < 1 || settings.port > 65535 || typeof settings.mediaRoot !== 'string' || typeof settings.cacheEnabled !== 'boolean' || !HOME_BANNER_MODES.has(settings.homeBannerMode)) throw new Error('配置文件字段无效，请检查 config/settings.json');
   const startupPort = settings.port, instanceId = crypto.randomUUID();
   const servers = new Map(), draining = new Set();
   let index = new Map(), directories = new Map(), rootReal = '', history = {}, progressTimer = null;
@@ -97,9 +106,9 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     try { const real = await fsp.realpath(value.trim()); const stat = await fsp.stat(real); if (!stat.isDirectory()) throw new Error('不是目录'); await fsp.access(real, fs.constants.R_OK); const handle = await fsp.opendir(real); await handle.close(); return real; }
     catch { throw httpError(400, '视频目录不存在或无法读取，请检查路径和权限'); }
   }
-  const publicItem = item => ({id:item.id,name:item.name,title:path.parse(item.name).name,displayTitle:item.displayTitle,year:item.year,posterUrl:item.poster ? artworkUrl(item.id, item.posterVersion) : null,directory:item.directory,relativePath:item.relativePath,size:item.size,modifiedAt:item.modifiedAt,extension:item.extension,progress:settings.cacheEnabled ? history[item.id] || null : null});
+  const publicItem = item => ({id:item.id,name:item.name,title:path.parse(item.name).name,displayTitle:item.displayTitle,year:item.year,posterUrl:item.poster ? artworkUrl(item.id, item.posterVersion) : null,bannerUrl:item.banner ? artworkUrl(item.id, item.bannerVersion, 'banner') : null,directory:item.directory,relativePath:item.relativePath,size:item.size,modifiedAt:item.modifiedAt,extension:item.extension,progress:settings.cacheEnabled ? history[item.id] || null : null});
   const parentPath = value => path.posix.dirname(value).replace(/^\.$/,'');
-  const makeDirectory = (name,path) => ({name,path,count:0,firstVideo:null,poster:null,seasons:0,hasVersions:false,year:yearPattern.exec(name)?.[1] || null});
+  const makeDirectory = (name,path) => ({name,path,count:0,firstVideo:null,poster:null,banner:null,seasons:0,hasVersions:false,year:yearPattern.exec(name)?.[1] || null});
   const directoryKind = dir => dir.seasons ? 'show' : seasonName(dir.name) ? 'season' : dir.count > 1 && dir.hasVersions && !isCollectionName(dir.name) ? 'versions' : 'collection';
   const isWatchedItem = item => {
     if (!settings.cacheEnabled) return false;
@@ -119,12 +128,18 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     return counts;
   }
   const publicDirectory = (dir,grouped,watchedCounts) => ({name:dir.name,path:dir.path,count:dir.count,...(grouped ? {
-    displayTitle:folderTitle(dir.name),kind:directoryKind(dir),seasons:dir.seasons,posterUrl:dir.poster ? artworkUrl(dir.poster, index.get(dir.poster)?.posterVersion) : null,
+    displayTitle:folderTitle(dir.name),kind:directoryKind(dir),seasons:dir.seasons,
+    posterUrl:dir.poster ? artworkUrl(dir.poster, index.get(dir.poster)?.posterVersion) : null,
+    bannerUrl:dir.banner ? artworkUrl(dir.banner, index.get(dir.banner)?.bannerVersion, 'banner') : null,
     watchedCount:watchedCounts?.get(dir.path) || 0,
   } : {})});
   const compareNames = (a,b) => a.localeCompare(b,'zh-CN',{numeric:true});
   const compareByRelease = (aYear,aName,bYear,bName) => {
     const diff = (Number(aYear) || Number.POSITIVE_INFINITY) - (Number(bYear) || Number.POSITIVE_INFINITY);
+    return diff !== 0 ? diff : compareNames(aName,bName);
+  };
+  const compareByYearDesc = (aYear,aName,bYear,bName) => {
+    const diff = (Number(bYear) || -1) - (Number(aYear) || -1);
     return diff !== 0 ? diff : compareNames(aName,bName);
   };
   function groupChildren(children) {
@@ -167,12 +182,12 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     scan = {scanning:true,error:null,count:index.size};
     const work = (async () => {
       const nextIndex = new Map(), nextDirectories = new Map([['',makeDirectory('视频库','')]]);
-      const posterVersions = new Map();
-      const readPosterVersion = (posterPath) => {
-        if (!posterPath) return Promise.resolve(null);
-        if (posterVersions.has(posterPath)) return posterVersions.get(posterPath);
-        const task = fsp.stat(posterPath).then(st => st.isFile() ? artworkVersion(st) : null).catch(() => null);
-        posterVersions.set(posterPath, task);
+      const artworkVersions = new Map();
+      const readArtworkVersion = (artPath) => {
+        if (!artPath) return Promise.resolve(null);
+        if (artworkVersions.has(artPath)) return artworkVersions.get(artPath);
+        const task = fsp.stat(artPath).then(st => st.isFile() ? artworkVersion(st) : null).catch(() => null);
+        artworkVersions.set(artPath, task);
         return task;
       };
       try {
@@ -197,7 +212,8 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
                 const stat = await fsp.stat(absolute), id = hash(`${real}|${relative}|${stat.size}|${stat.mtimeMs}`);
                 const item = {id,name:entry.name,directory:directory.relative,relativePath:relative,size:stat.size,mtimeMs:stat.mtimeMs,modifiedAt:stat.mtime.toISOString(),extension,absolute};
                 Object.assign(item,await describeFile(item,names,onlyVideo,actual=>within(real,actual)));
-                item.posterVersion = await readPosterVersion(item.poster);
+                item.posterVersion = await readArtworkVersion(item.poster);
+                item.bannerVersion = await readArtworkVersion(item.banner);
                 nextIndex.set(id,item);
                 current.hasVersions ||= isVersionLabel(entry.name);
                 for (let parent = directory.relative;; parent = parentPath(parent)) {
@@ -205,6 +221,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
                   group.count++;
                   group.firstVideo ??= id;
                   if (item.poster) group.poster ??= id;
+                  if (item.banner) group.banner ??= id;
                   if (item.year && (!group.year || Number(item.year) < Number(group.year))) group.year = item.year;
                   if (!parent) break;
                 }
@@ -233,32 +250,39 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     if (!settings.mediaRoot) return new Set();
     if (!rootReal) return null;
     const validKeys = new Set();
-    const posterChecks = new Map();
-    const resolvePosterKey = (posterPath) => {
-      if (posterChecks.has(posterPath)) return posterChecks.get(posterPath);
+    const artChecks = new Map();
+    const resolveArtKey = (artPath, maxWidth) => {
+      const cacheKey = `${artPath}|${maxWidth}`;
+      if (artChecks.has(cacheKey)) return artChecks.get(cacheKey);
       const task = (async () => {
         try {
-          const actual = await fsp.realpath(posterPath);
+          const actual = await fsp.realpath(artPath);
           if (!within(rootReal, actual) || !IMAGE_TYPES.has(path.extname(actual).toLowerCase())) return null;
           const stat = await fsp.stat(actual);
-          return stat.isFile() ? mediaPipeline.artworkKey(actual, stat) : null;
+          return stat.isFile() ? mediaPipeline.artworkKey(actual, stat, maxWidth) : null;
         } catch {
           return null;
         }
       })();
-      posterChecks.set(posterPath, task);
+      artChecks.set(cacheKey, task);
       return task;
     };
     for (const item of index.values()) {
-      if (!item.poster) continue;
+      if (!item.poster && !item.banner) continue;
       try {
         const videoStat = await fsp.stat(item.absolute);
         if (!videoStat.isFile()) continue;
       } catch {
         continue;
       }
-      const key = await resolvePosterKey(item.poster);
-      if (key) validKeys.add(key);
+      if (item.poster) {
+        const key = await resolveArtKey(item.poster, mediaPipeline.artworkMaxWidth);
+        if (key) validKeys.add(key);
+      }
+      if (item.banner) {
+        const key = await resolveArtKey(item.banner, 1280);
+        if (key) validKeys.add(key);
+      }
     }
     return validKeys;
   }
@@ -292,6 +316,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     const next = {...settings};
     if ('port' in input) { if (!Number.isInteger(input.port) || input.port < 1 || input.port > 65535) throw httpError(400,'端口必须为 1～65535 的整数'); next.port = input.port; }
     if ('cacheEnabled' in input) { if (typeof input.cacheEnabled !== 'boolean') throw httpError(400,'缓存开关值无效'); next.cacheEnabled = input.cacheEnabled; }
+    if ('homeBannerMode' in input) { if (!HOME_BANNER_MODES.has(input.homeBannerMode)) throw httpError(400,'首页横幅模式无效'); next.homeBannerMode = input.homeBannerMode; }
     if ('mediaRoot' in input) { next.mediaRoot = input.mediaRoot === '' && settings.mediaRoot === '' ? '' : await validateDirectory(input.mediaRoot); }
     const newListener = !servers.has(next.port);
     if (newListener) { try { await bind(next.port); } catch (error) { throw httpError(409,`无法监听端口 ${next.port}，可能已被占用或被系统拒绝（${error.code || '未知错误'}）`); } }
@@ -363,16 +388,19 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
       }
       if (route.startsWith('/api/artwork/') && ['GET','HEAD'].includes(req.method)) {
         const {item} = await safeMedia(route.slice('/api/artwork/'.length));
+        const kind = url.searchParams.get('kind') === 'banner' ? 'banner' : 'poster';
+        const source = kind === 'banner' ? item.banner : item.poster;
+        const maxWidth = kind === 'banner' ? 1280 : mediaPipeline.artworkMaxWidth;
         let actual, stat;
         try {
-          if (!item.poster) throw new Error('无海报');
-          actual = await fsp.realpath(item.poster);
-          if (!within(rootReal,actual) || !IMAGE_TYPES.has(path.extname(actual).toLowerCase())) throw new Error('无效海报');
+          if (!source) throw new Error('无图片');
+          actual = await fsp.realpath(source);
+          if (!within(rootReal,actual) || !IMAGE_TYPES.has(path.extname(actual).toLowerCase())) throw new Error('无效图片');
           stat = await fsp.stat(actual);
-          if (!stat.isFile()) throw new Error('无效海报');
-        } catch { throw httpError(404,'海报不存在或无法读取'); }
+          if (!stat.isFile()) throw new Error('无效图片');
+        } catch { throw httpError(404,'图片不存在或无法读取'); }
         const version = artworkVersion(stat);
-        const thumb = await mediaPipeline.artworkThumbnail(actual, stat);
+        const thumb = await mediaPipeline.artworkThumbnail(actual, stat, { maxWidth });
         const file = thumb ? thumb.file : actual;
         const length = thumb ? thumb.size : stat.size;
         const contentType = thumb ? thumb.contentType : IMAGE_TYPES.get(path.extname(actual).toLowerCase());
@@ -438,13 +466,15 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
       if (route === '/api/library' && req.method === 'GET') {
         const directory = url.searchParams.get('directory') || '', q = (url.searchParams.get('q') || '').trim().toLowerCase();
         const recent = url.searchParams.get('recent') === 'true', recursive = url.searchParams.get('recursive') === 'true';
+        const sort = url.searchParams.get('sort') || '';
         const grouped = url.searchParams.get('grouped') === 'true' && !q && !recent;
         const withShelves = grouped && !directory && !recursive && url.searchParams.get('shelves') === 'true';
         const page = Math.max(1,Math.min(100000,parseInt(url.searchParams.get('page'),10)||1)), pageSize = Math.max(1,Math.min(200,parseInt(url.searchParams.get('pageSize'),10)||60));
         const current = directories.get(directory);
         const kind = grouped && current ? directoryKind(current) : null;
         const chronological = grouped && Boolean(directory) && ['collection','show'].includes(kind);
-        const children = [...directories.values()].filter(item=>item.path && parentPath(item.path) === directory).sort((a,b)=>
+        const flatSort = !grouped && sort === 'year-desc';
+        const children = flatSort ? [] : [...directories.values()].filter(item=>item.path && parentPath(item.path) === directory).sort((a,b)=>
           chronological ? compareByRelease(a.year,a.name,b.year,b.name) : compareNames(a.name,b.name)
         );
         const {folded, visible:visibleChildren} = grouped ? groupChildren(children) : {folded:new Set(), visible:children};
@@ -455,6 +485,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
           return inDirectory && (!q || `${item.relativePath}\n${item.displayTitle}\n${item.year || ''}`.toLowerCase().includes(q));
         });
         const compareItems = recent ? (a,b) => Date.parse(history[b.id].updatedAt)-Date.parse(history[a.id].updatedAt)
+          : sort === 'year-desc' ? (a,b) => compareByYearDesc(a.year, a.displayTitle || a.name, b.year, b.displayTitle || b.name)
           : chronological ? (a,b) => compareByRelease(a.year,a.relativePath,b.year,b.relativePath)
           : (a,b) => compareNames(grouped ? a.relativePath : a.name, grouped ? b.relativePath : b.name);
         // The home shelf groups titles with “陷落” for browsing across folders.
@@ -476,7 +507,17 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
         });
         const watchedCounts = grouped ? countWatchedByDirectory() : null;
         const shelves = withShelves && page === 1 ? libraryShelves(visibleChildren,compareItems,relatedItems.length ? relatedShelf.path : null,relatedItems,watchedCounts) : undefined;
-        return json(res,200,{items,shelves,directories:visibleChildren.map(dir=>publicDirectory(dir,grouped,watchedCounts)),current:current && publicDirectory(current,grouped,watchedCounts),total:list.length,totalInLibrary:index.size,page,pageSize,breadcrumbs,scan:{...scan}});
+        let lastPlayedItem = null, lastPlayedAt = -1;
+        if (settings.cacheEnabled && page === 1 && !directory && !q && !recent) {
+          for (const item of index.values()) {
+            const entry = history[item.id];
+            if (!(entry?.position > 0)) continue;
+            const ts = Date.parse(entry.updatedAt) || 0;
+            if (ts > lastPlayedAt) { lastPlayedAt = ts; lastPlayedItem = item; }
+          }
+        }
+        const lastPlayed = page === 1 && !directory && !q && !recent ? (lastPlayedItem ? publicItem(lastPlayedItem) : null) : undefined;
+        return json(res,200,{items,shelves,lastPlayed,directories:visibleChildren.map(dir=>publicDirectory(dir,grouped,watchedCounts)),current:current && publicDirectory(current,grouped,watchedCounts),total:list.length,totalInLibrary:index.size,page,pageSize,breadcrumbs,scan:{...scan}});
       }
       if (route.startsWith('/api/media/') && req.method === 'GET') { const {item} = await safeMedia(route.slice(11)); const queue = [...index.values()].filter(entry=>entry.directory===item.directory).sort((a,b)=>a.name.localeCompare(b.name,'zh-CN',{numeric:true})); return json(res,200,{item:publicItem(item),queue:queue.map(publicItem)}); }
       if (route === '/api/progress' && req.method === 'POST') {

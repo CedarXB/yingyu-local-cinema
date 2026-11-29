@@ -1227,16 +1227,16 @@ export class MediaPipeline {
         .map((session) => this.stop(session.token)),
     );
   }
-  artworkKey(sourcePath, stat) {
+  artworkKey(sourcePath, stat, maxWidth = this.artworkMaxWidth) {
     return crypto
       .createHash("sha256")
       .update(
-        `${sourcePath}|${stat.size}|${Math.trunc(stat.mtimeMs)}|w${this.artworkMaxWidth}`,
+        `${sourcePath}|${stat.size}|${Math.trunc(stat.mtimeMs)}|w${maxWidth}`,
       )
       .digest("hex")
       .slice(0, 24);
   }
-  async artworkThumbnail(sourcePath, stat) {
+  async artworkThumbnail(sourcePath, stat, { maxWidth = this.artworkMaxWidth } = {}) {
     if (
       this.closed ||
       !this.tools.ffmpeg ||
@@ -1245,7 +1245,7 @@ export class MediaPipeline {
     ) {
       return null;
     }
-    const key = this.artworkKey(sourcePath, stat);
+    const key = this.artworkKey(sourcePath, stat, maxWidth);
     const target = path.join(this.artworkRoot, `${key}.jpg`);
     try {
       const cached = await fsp.stat(target);
@@ -1266,6 +1266,7 @@ export class MediaPipeline {
         target,
         sourcePath,
         sourceSize: stat.size,
+        maxWidth,
         generation,
         resolve,
       });
@@ -1290,7 +1291,7 @@ export class MediaPipeline {
         });
     }
   }
-  async buildArtworkThumbnail({ key, target, sourcePath, sourceSize, generation }) {
+  async buildArtworkThumbnail({ key, target, sourcePath, sourceSize, maxWidth = this.artworkMaxWidth, generation }) {
     if (this.closed || generation !== this.artworkGeneration) {
       return null;
     }
@@ -1307,7 +1308,7 @@ export class MediaPipeline {
       "-frames:v",
       "1",
       "-vf",
-      `scale='min(${this.artworkMaxWidth},iw)':-2:flags=lanczos`,
+      `scale='min(${maxWidth},iw)':-2:flags=lanczos`,
       "-q:v",
       "4",
       temp,

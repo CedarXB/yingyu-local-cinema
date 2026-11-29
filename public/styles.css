@@ -514,6 +514,29 @@ input:focus-visible {
   width: 16px;
   height: 16px;
 }
+.all-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 550;
+  color: #8ea6b8;
+  background: rgba(34, 47, 62, 0.84);
+  border: 1px solid rgba(166, 226, 255, 0.14);
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
+}
+.all-toggle-btn:hover {
+  border-color: rgba(94, 245, 204, 0.45);
+  color: #e9fbf5;
+}
+.all-toggle-btn.active {
+  background: linear-gradient(135deg, rgba(94, 245, 204, 0.26), rgba(86, 194, 255, 0.2));
+  border-color: rgba(94, 245, 204, 0.5);
+  color: #e9fbf5;
+}
 .folder-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
@@ -682,23 +705,28 @@ input:focus-visible {
 .spotlight {
   position: relative;
   margin-top: 18px;
-  min-height: 220px;
-  border-radius: 20px;
+  height: clamp(350px, 42vh, 430px);
+  min-height: 350px;
+  border-radius: 22px;
   overflow: hidden;
   isolation: isolate;
   border: 1px solid rgba(166, 226, 255, 0.18);
-  background: rgba(16, 25, 38, 0.9);
-  box-shadow: 0 22px 54px rgba(3, 8, 16, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: rgba(14, 22, 34, 0.94);
+  box-shadow: 0 24px 60px rgba(3, 8, 16, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
-.spotlight-bg {
+.spotlight-hero-img {
   position: absolute;
-  inset: -24px;
-  background-position: center;
-  background-size: cover;
-  filter: blur(42px) saturate(145%) brightness(0.42);
-  transform: scale(1.1);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 24%;
   z-index: -2;
-  transition: background-image 0.5s ease;
+  transition: transform 0.6s ease, opacity 0.4s ease;
+}
+.spotlight.is-poster-fallback .spotlight-hero-img {
+  filter: blur(40px) saturate(145%) brightness(0.45);
+  transform: scale(1.12);
 }
 .spotlight::after {
   content: "";
@@ -706,49 +734,52 @@ input:focus-visible {
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(95deg, rgba(11, 18, 28, 0.92) 0%, rgba(11, 18, 28, 0.62) 55%, rgba(11, 18, 28, 0.36) 100%),
-    linear-gradient(180deg, transparent 50%, rgba(10, 16, 26, 0.55) 100%);
+    linear-gradient(90deg, rgba(8, 14, 22, 0.92) 0%, rgba(10, 17, 27, 0.72) 42%, rgba(10, 17, 27, 0.22) 78%, rgba(10, 17, 27, 0.34) 100%),
+    linear-gradient(0deg, rgba(9, 15, 24, 0.9) 0%, rgba(9, 15, 24, 0.35) 38%, transparent 72%);
 }
 .spotlight-inner {
+  height: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 28px;
-  padding: 24px 32px;
-  min-height: 220px;
+  gap: 32px;
+  padding: 34px 40px;
 }
 .spotlight-copy {
   min-width: 0;
+  max-width: min(620px, 100%);
   flex: 1;
 }
 .spotlight-badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 11px;
+  padding: 5px 12px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
   color: #9bfbe3;
-  background: rgba(94, 245, 204, 0.14);
-  border: 1px solid rgba(94, 245, 204, 0.34);
-  margin-bottom: 12px;
+  background: rgba(94, 245, 204, 0.16);
+  border: 1px solid rgba(94, 245, 204, 0.38);
+  backdrop-filter: blur(8px);
+  margin-bottom: 14px;
 }
 .spotlight-title {
-  margin: 0 0 8px;
-  font-size: clamp(22px, 2.3vw, 32px);
+  margin: 0 0 10px;
+  font-size: clamp(26px, 2.7vw, 38px);
   font-weight: 700;
   letter-spacing: 0.3px;
-  line-height: 1.25;
-  color: #f4f9fd;
+  line-height: 1.2;
+  color: #f6fbff;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 .spotlight-meta {
-  margin: 0 0 20px;
-  font-size: 13px;
-  color: #acc2d6;
+  margin: 0 0 22px;
+  font-size: 14px;
+  color: #c2d4e4;
 }
 .spotlight-actions {
   display: flex;
@@ -771,11 +802,11 @@ input:focus-visible {
   height: 7px;
   padding: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.32);
   transition: width 0.25s, background 0.25s;
 }
 .spotlight-dot.active {
-  width: 22px;
+  width: 24px;
   background: var(--accent-grad);
 }
 .spotlight-arrows {
@@ -783,13 +814,14 @@ input:focus-visible {
   gap: 6px;
 }
 .spotlight-arrows button {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(15, 23, 34, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 34, 0.62);
+  backdrop-filter: blur(8px);
   color: #dceaf5;
   transition: border-color 0.2s, background 0.2s, color 0.2s;
 }
@@ -807,106 +839,19 @@ input:focus-visible {
 }
 .spotlight-art {
   flex: none;
-  width: 118px;
+  width: 156px;
   aspect-ratio: 2 / 3;
-  border-radius: 13px;
+  border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
-  background: rgba(20, 31, 45, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 22px 46px rgba(0, 0, 0, 0.6);
+  background: rgba(20, 31, 45, 0.85);
 }
 .spotlight-art img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-}
-.series-jump-wrapper {
-  position: relative;
-}
-.series-jump-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 500;
-  color: #dbe9f5;
-  background: rgba(28, 40, 56, 0.85);
-  border: 1px solid rgba(166, 226, 255, 0.16);
-  transition: border-color 0.2s, background 0.2s, color 0.2s;
-}
-.series-jump-btn span {
-  font-size: 11px;
-  color: var(--accent);
-  font-weight: 600;
-}
-.series-jump-btn .icon {
-  width: 14px;
-  height: 14px;
-  transform: rotate(90deg);
-  transition: transform 0.2s;
-}
-.series-jump-btn[aria-expanded="true"] .icon {
-  transform: rotate(-90deg);
-}
-.series-jump-btn:hover,
-.series-jump-btn[aria-expanded="true"] {
-  border-color: rgba(94, 245, 204, 0.5);
-  background: rgba(94, 245, 204, 0.12);
-  color: #ffffff;
-}
-.series-jump-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  z-index: 40;
-  width: min(480px, calc(100vw - 32px));
-  max-height: 60vh;
-  overflow: auto;
-  padding: 12px;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
-  gap: 8px;
-  border-radius: 16px;
-  border: 1px solid rgba(166, 226, 255, 0.2);
-  background: rgba(17, 26, 38, 0.96);
-  backdrop-filter: blur(22px);
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
-}
-.series-jump-menu[hidden] {
-  display: none;
-}
-.series-jump-menu button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 9px 11px;
-  border-radius: 10px;
-  text-align: left;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(166, 226, 255, 0.08);
-  transition: border-color 0.18s, background 0.18s;
-}
-.series-jump-menu button:hover {
-  border-color: rgba(94, 245, 204, 0.45);
-  background: rgba(94, 245, 204, 0.12);
-}
-.series-jump-menu strong {
-  font-size: 12px;
-  font-weight: 550;
-  color: #edf5fb;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-.series-jump-menu small {
-  font-size: 10px;
-  color: #8ca5bb;
 }
 .media-grid {
   display: grid;
@@ -1554,10 +1499,11 @@ input:focus-visible {
   overflow: auto;
   flex: 1;
 }
-.settings-section + .settings-section {
+.settings-section + .settings-section,
+#settings-form + .settings-section {
   border-top: 1px solid var(--line);
-  padding-top: 25px;
-  margin-top: 26px;
+  padding-top: 22px;
+  margin-top: 22px;
 }
 .section-label {
   color: var(--accent);
@@ -2616,12 +2562,16 @@ input:focus-visible {
   .main {
     padding: 0 20px 28px;
   }
+  .spotlight {
+    height: auto;
+    min-height: 300px;
+  }
   .spotlight-inner {
-    padding: 20px 22px;
-    min-height: 196px;
+    padding: 26px 28px;
+    min-height: 300px;
   }
   .spotlight-art {
-    width: 96px;
+    width: 120px;
   }
   .hero {
     min-height: 350px;
@@ -2704,26 +2654,24 @@ input:focus-visible {
   }
   .spotlight {
     margin-top: 12px;
-    min-height: 186px;
+    height: auto;
+    min-height: 240px;
     border-radius: 16px;
   }
   .spotlight-inner {
-    padding: 18px;
+    padding: 20px;
     gap: 14px;
-    min-height: 186px;
+    min-height: 240px;
   }
   .spotlight-art {
-    width: 82px;
+    width: 86px;
     border-radius: 10px;
   }
   .spotlight-meta {
     margin-bottom: 14px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .spotlight-arrows {
-    display: none;
-  }
-  .series-jump-btn span {
     display: none;
   }
   .main {

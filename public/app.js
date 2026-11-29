@@ -72,6 +72,7 @@ let serverState,
   directory = "",
   query = "",
   layout = "grid",
+  allMode = false,
   page = 1;
 let loadSequence = 0,
   searchTimer,
@@ -143,6 +144,12 @@ function playerDirectoryLabel(item) {
   if (season) return season;
   return item.directory || "视频库";
 }
+function itemContextualTitle(item) {
+  const base = item.displayTitle || item.title || item.name;
+  const { numericEpisode, season, series } = playerSeriesParts(item);
+  if (!numericEpisode || !season) return base;
+  return `${series ? `${series} · ` : ""}${season} · ${base}`;
+}
 function playerTabTitle(item) {
   const { numericEpisode, season, series } = playerSeriesParts(item);
   const episodeTitle = item.displayTitle || item.title || item.name;
@@ -162,6 +169,7 @@ function readLocation() {
     : "library";
   directory = params.get("directory") || "";
   query = params.get("q") || "";
+  allMode = view === "library" && !directory && !query && params.get("all") === "1";
   layout = history.state?.layout || "grid";
   page = history.state?.page || 1;
 }
@@ -170,6 +178,7 @@ function saveLocation(push = false) {
   if (view !== "library") params.set("view", view);
   if (directory) params.set("directory", directory);
   if (query) params.set("q", query);
+  if (allMode && view === "library" && !directory && !query) params.set("all", "1");
   history[push ? "pushState" : "replaceState"](
     { layout, page, scroll: scrollY },
     "",
@@ -231,6 +240,7 @@ function renderShell() {
       view = button.dataset.view;
       query = "";
       directory = "";
+      allMode = false;
       page = 1;
       saveLocation(true);
       renderShell();
@@ -244,24 +254,45 @@ function updateStatus() {
   const scan = serverState.scan;
   if ($("#nav-count")) $("#nav-count").textContent = scan.count || "";
 }
-function buildSpotlightSlides(shelves, items) {
+function buildBannerSlides(mode, shelves, items, lastPlayed) {
+  if (mode === "last_played") {
+    if (!lastPlayed) return [];
+    const artUrl = lastPlayed.bannerUrl || lastPlayed.posterUrl;
+    if (!artUrl) return [];
+    const p = lastPlayed.progress;
+    const pct = p?.duration > 0 && p.position > 0
+      ? Math.max(1, Math.min(99, Math.floor((p.position / p.duration) * 100)))
+      : null;
+    return [{
+      key: `last:${lastPlayed.id}`,
+      badge: pct ? `上次播放 · ${pct}%` : "上次播放",
+      title: itemContextualTitle(lastPlayed),
+      meta: [lastPlayed.year, formatSize(lastPlayed.size)].filter(Boolean).join(" · "),
+      artUrl,
+      posterUrl: lastPlayed.posterUrl || artUrl,
+      isPosterFallback: !lastPlayed.bannerUrl,
+      href: `/watch?id=${encodeURIComponent(lastPlayed.id)}`,
+      cta: pct ? "继续播放" : "重新播放",
+      actionIcon: "play",
+    }];
+  }
+  if (mode !== "spotlight") return [];
   const slides = [];
   const seen = new Set();
   const seenDirs = new Set();
   const pushSlide = (slide, dirPath = null) => {
-    if (!slide?.posterUrl || seen.has(slide.key) || (dirPath && seenDirs.has(dirPath)) || slides.length >= 5) return;
+    if (!slide?.artUrl || seen.has(slide.key) || (dirPath && seenDirs.has(dirPath)) || slides.length >= 5) return;
     seen.add(slide.key);
     if (dirPath) seenDirs.add(dirPath);
     slides.push(slide);
   };
-  // 1. Prioritize an in-progress item from shelves or singles
   const allItems = [
     ...items,
     ...shelves.flatMap((shelf) => shelf.entries.map((entry) => entry.item).filter(Boolean)),
   ];
   const resuming = allItems.find((item) => {
     const p = item.progress;
-    return p?.duration > 0 && p.position > 0 && (p.position / p.duration) * 100 <= 98 && item.posterUrl;
+    return p?.duration > 0 && p.position > 0 && (p.position / p.duration) * 100 <= 98 && (item.bannerUrl || item.posterUrl);
   });
   if (resuming) {
     const pct = Math.max(1, Math.min(99, Math.floor((resuming.progress.position / resuming.progress.duration) * 100)));
@@ -269,41 +300,47 @@ function buildSpotlightSlides(shelves, items) {
     pushSlide({
       key: `item:${resuming.id}`,
       badge: `继续观看 · ${pct}%`,
-      title: resuming.displayTitle || resuming.title || resuming.name,
+      title: itemContextualTitle(resuming),
       meta: [resuming.year, formatSize(resuming.size)].filter(Boolean).join(" · "),
-      posterUrl: resuming.posterUrl,
+      artUrl: resuming.bannerUrl || resuming.posterUrl,
+      posterUrl: resuming.posterUrl || resuming.bannerUrl,
+      isPosterFallback: !resuming.bannerUrl,
       href: `/watch?id=${encodeURIComponent(resuming.id)}`,
       cta: "继续播放",
       actionIcon: "play",
     }, resumingTopDir);
   }
-  // 2. Highlight featured series/collection shelves with artwork
   for (const shelf of shelves) {
-    const firstArtItem = shelf.entries.map((e) => e.item || e.folder).find((e) => e?.posterUrl);
+    const firstArtItem = shelf.entries.map((e) => e.item || e.folder).find((e) => e?.bannerUrl || e?.posterUrl);
     if (!firstArtItem) continue;
     const label = shelf.kind === "show"
       ? `剧集 · ${shelf.seasons} 季 ${shelf.count} 集`
       : `系列 · ${shelf.totalEntries} 部`;
+    const artUrl = firstArtItem.bannerUrl || firstArtItem.posterUrl;
     pushSlide({
       key: `dir:${shelf.path}`,
       badge: label,
       title: shelfTitle(shelf),
       meta: shelf.year ? `${shelf.year} · ${shelf.count} 个视频` : `${shelf.count} 个视频`,
-      posterUrl: firstArtItem.posterUrl,
+      artUrl,
+      posterUrl: firstArtItem.posterUrl || artUrl,
+      isPosterFallback: !firstArtItem.bannerUrl,
       directory: shelf.path,
       cta: "浏览系列",
       actionIcon: "library",
     }, shelf.path);
   }
-  // 3. Fill from standalone films if needed
   for (const item of allItems) {
-    if (!item.posterUrl) continue;
+    const artUrl = item.bannerUrl || item.posterUrl;
+    if (!artUrl) continue;
     pushSlide({
       key: `item:${item.id}`,
-      badge: "精选影片",
+      badge: item.year ? `精选 · ${item.year}` : "精选影片",
       title: item.displayTitle || item.title || item.name,
       meta: [item.year, formatSize(item.size)].filter(Boolean).join(" · "),
-      posterUrl: item.posterUrl,
+      artUrl,
+      posterUrl: item.posterUrl || artUrl,
+      isPosterFallback: !item.bannerUrl,
       href: `/watch?id=${encodeURIComponent(item.id)}`,
       cta: "立即播放",
       actionIcon: "play",
@@ -311,7 +348,7 @@ function buildSpotlightSlides(shelves, items) {
   }
   return slides;
 }
-function renderSpotlight(slides) {
+function renderSpotlight(slides, mode) {
   if (!slides.length) return "";
   const first = slides[0];
   const actionMarkup = first.href
@@ -320,7 +357,8 @@ function renderSpotlight(slides) {
   const controlsMarkup = slides.length > 1
     ? `<div class="spotlight-nav"><div class="spotlight-dots" role="tablist" aria-label="精选推荐">${slides.map((s, idx) => `<button type="button" class="spotlight-dot${idx === 0 ? " active" : ""}" data-slide="${idx}" aria-label="${esc(s.title)}" aria-selected="${idx === 0}"></button>`).join("")}</div><div class="spotlight-arrows"><button type="button" data-slide-step="-1" aria-label="上一部推荐">${icon("chevron")}</button><button type="button" data-slide-step="1" aria-label="下一部推荐">${icon("chevron")}</button></div></div>`
     : "";
-  return `<section class="spotlight" aria-label="精选推荐"><div class="spotlight-bg" style="background-image:url('${esc(first.posterUrl)}')"></div><div class="spotlight-inner"><div class="spotlight-copy"><span class="spotlight-badge">${esc(first.badge)}</span><h2 class="spotlight-title">${esc(first.title)}</h2><p class="spotlight-meta">${esc(first.meta)}</p><div class="spotlight-actions">${actionMarkup}${controlsMarkup}</div></div><div class="spotlight-art"><img src="${esc(first.posterUrl)}" alt="${esc(first.title)}" decoding="async"></div></div></section>`;
+  const ariaLabel = mode === "last_played" ? "上次播放" : "精选推荐";
+  return `<section class="spotlight${first.isPosterFallback ? " is-poster-fallback" : ""}" aria-label="${ariaLabel}"><img class="spotlight-hero-img" src="${esc(first.artUrl)}" alt="" decoding="async"><div class="spotlight-inner"><div class="spotlight-copy"><span class="spotlight-badge">${esc(first.badge)}</span><h2 class="spotlight-title">${esc(first.title)}</h2><p class="spotlight-meta">${esc(first.meta)}</p><div class="spotlight-actions">${actionMarkup}${controlsMarkup}</div></div>${first.isPosterFallback ? `<div class="spotlight-art"><img src="${esc(first.posterUrl)}" alt="${esc(first.title)}" decoding="async"></div>` : ""}</div></section>`;
 }
 let spotlightTimer = null;
 function wireSpotlight(slides) {
@@ -331,15 +369,25 @@ function wireSpotlight(slides) {
   const showSlide = (nextIndex) => {
     currentIndex = (nextIndex + slides.length) % slides.length;
     const slide = slides[currentIndex];
-    const bg = $(".spotlight-bg", root);
-    if (bg) bg.style.backgroundImage = `url('${slide.posterUrl.replace(/'/g, "\\'")}')`;
+    root.classList.toggle("is-poster-fallback", Boolean(slide.isPosterFallback));
+    const heroImg = $(".spotlight-hero-img", root);
+    if (heroImg) heroImg.src = slide.artUrl;
     $(".spotlight-badge", root).textContent = slide.badge;
     $(".spotlight-title", root).textContent = slide.title;
     $(".spotlight-meta", root).textContent = slide.meta;
-    const img = $(".spotlight-art img", root);
-    if (img) {
+    let artBox = $(".spotlight-art", root);
+    if (slide.isPosterFallback) {
+      if (!artBox) {
+        artBox = document.createElement("div");
+        artBox.className = "spotlight-art";
+        artBox.innerHTML = `<img alt="">`;
+        $(".spotlight-inner", root).append(artBox);
+      }
+      const img = $("img", artBox);
       img.src = slide.posterUrl;
       img.alt = slide.title;
+    } else if (artBox) {
+      artBox.remove();
     }
     const actions = $(".spotlight-actions", root);
     const oldTrigger = actions.firstElementChild;
@@ -356,6 +404,7 @@ function wireSpotlight(slides) {
         saveLocation();
         directory = slide.directory;
         query = "";
+        allMode = false;
         page = 1;
         if ($("#search")) $("#search").value = "";
         saveLocation(true);
@@ -388,13 +437,15 @@ async function loadLibrary(scroll = true, append = false) {
   const sequence = ++loadSequence;
   if (scroll) window.scrollTo({ top: 0, behavior: "instant" });
   try {
+    const flatAll = view === "library" && !query && !directory && allMode;
     const params = new URLSearchParams({
       directory: view === "library" && query ? "" : directory,
       q: query,
       pageSize: "60",
       ...(view === "recent" ? { recent: "true" } : {}),
-      ...(view === "library" && !query ? { grouped: "true" } : {}),
-      ...(view === "library" && !query && !directory ? { shelves: "true" } : {}),
+      ...(flatAll ? { recursive: "true", sort: "year-desc" } : {}),
+      ...(view === "library" && !query && !allMode ? { grouped: "true" } : {}),
+      ...(view === "library" && !query && !directory && !allMode ? { shelves: "true" } : {}),
     });
     const key = params.toString();
     const canAppend =
@@ -424,10 +475,11 @@ async function loadLibrary(scroll = true, append = false) {
 }
 function renderLibrary() {
   const configured = Boolean(serverState.settings.mediaRoot);
-  const grouped = view === "library" && !query;
+  const flatAll = view === "library" && !query && !directory && allMode;
+  const grouped = view === "library" && !query && !flatAll;
   const home = grouped && !directory;
   const items = libraryData.items || [];
-  const dirs = query || view === "recent" ? [] : libraryData.directories || [];
+  const dirs = query || view === "recent" || flatAll ? [] : libraryData.directories || [];
   const shelves = home ? [...(libraryData.shelves || [])].sort((a,b) => Number(b.kind === "show") - Number(a.kind === "show")) : [];
   const current = libraryData.current;
   const kind = current?.kind;
@@ -435,15 +487,19 @@ function renderLibrary() {
     ? `“${query}” 的搜索结果`
     : view === "recent"
       ? "最近观看"
-      : current?.displayTitle || directory.split("/").pop() || (view === "folders" ? "我的文件夹" : "我的影片库");
+      : flatAll
+        ? "全部视频"
+        : current?.displayTitle || directory.split("/").pop() || (view === "folders" ? "我的文件夹" : "我的影片库");
   const count = home ? libraryData.totalInLibrary : grouped ? current?.count : libraryData.total;
   const countText = !configured
     ? ""
-    : view === "folders" && !query
-      ? directory
-        ? `${dirs.length ? `${dirs.length} 个子文件夹 · ` : ""}${current?.count ?? libraryData.total ?? 0} 个视频`
-        : `${dirs.length ? `${dirs.length} 个文件夹 · ` : ""}${libraryData.totalInLibrary ?? libraryData.total ?? 0} 个视频`
-      : `${count ?? 0} 个视频文件`;
+    : flatAll
+      ? `${count ?? 0} 个视频 · 按年份倒序`
+      : view === "folders" && !query
+        ? directory
+          ? `${dirs.length ? `${dirs.length} 个子文件夹 · ` : ""}${current?.count ?? libraryData.total ?? 0} 个视频`
+          : `${dirs.length ? `${dirs.length} 个文件夹 · ` : ""}${libraryData.totalInLibrary ?? libraryData.total ?? 0} 个视频`
+        : `${count ?? 0} 个视频文件`;
   const gridClass = layout === "list" ? "list-view" : "";
   const rawCrumbs = libraryData.breadcrumbs || [];
   const crumbs = rawCrumbs.map((b, i) =>
@@ -457,16 +513,17 @@ function renderLibrary() {
           : `${i ? icon("chevron") : ""}<button type="button" data-directory="${esc(b.path)}">${esc(b.name)}</button>`
       ).join("")}</nav>`
     : "";
-  const seriesJump = home && shelves.length
-    ? `<div class="series-jump-wrapper"><button type="button" class="series-jump-btn" id="series-jump-btn" aria-expanded="false" aria-controls="series-jump-menu">全部系列 <span>${shelves.length}</span>${icon("chevron")}</button><div class="series-jump-menu" id="series-jump-menu" hidden>${shelves.map((shelf, i) => `<button type="button" data-shelf-target="library-shelf-${i}"><strong>${esc(shelfTitle(shelf))}</strong><small>${shelf.kind === "show" ? `${shelf.seasons} 季` : `${shelf.totalEntries} 部`}</small></button>`).join("")}${items.length ? '<button type="button" data-shelf-target="single-films"><strong>单片与散片</strong><small>' + libraryData.total + '</small></button>' : ""}</div></div>`
+  const showAllToggle = configured && view === "library" && !query && !directory;
+  const allToggleButton = showAllToggle
+    ? `<button type="button" class="all-toggle-btn${flatAll ? " active" : ""}" data-action="toggle-all" aria-pressed="${flatAll}" title="按年份倒序平铺所有视频">所有</button>`
     : "";
   const headingActions = configured && (items.length || dirs.length || shelves.length || !home)
-    ? `<div class="heading-actions">${seriesJump}<div class="segmented" aria-label="显示方式"><button class="${layout === "grid" ? "active" : ""}" data-layout="grid" aria-label="网格视图">${icon("library")}</button><button class="${layout === "list" ? "active" : ""}" data-layout="list" aria-label="列表视图">${icon("list")}</button></div>${iconButton("refresh", "刷新资源索引", "refresh")}</div>`
-    : configured ? `<div class="heading-actions">${iconButton("refresh", "刷新资源索引", "refresh")}</div>` : "";
+    ? `<div class="heading-actions"><div class="segmented" aria-label="显示方式"><button class="${layout === "grid" ? "active" : ""}" data-layout="grid" aria-label="网格视图">${icon("library")}</button><button class="${layout === "list" ? "active" : ""}" data-layout="list" aria-label="列表视图">${icon("list")}</button></div>${allToggleButton}${iconButton("refresh", "刷新资源索引", "refresh")}</div>`
+    : configured ? `<div class="heading-actions">${allToggleButton}${iconButton("refresh", "刷新资源索引", "refresh")}</div>` : "";
   const loadMore = items.length < libraryData.total
     ? '<button class="button secondary load-more" data-action="more">加载更多视频</button>' : "";
   const empty = `<div class="empty-state">${icon(view === "recent" ? "clock" : "film")}<h3>${query ? "未找到匹配的视频" : view === "recent" ? "还没有观看记录" : serverState.scan?.scanning ? "正在扫描视频" : "这里还没有视频"}</h3><p>${query ? "可以用片名、年份或原文件名搜索。" : view === "recent" ? "开启缓存后，观看进度会记录在这里。" : "添加视频目录后即可浏览本地收藏。"}</p>${!configured ? '<button class="button primary" data-action="settings">添加视频目录</button>' : ""}</div>`;
-  const films = items.map((item, i) => mediaCard(item, i, i < 12)).join("");
+  const films = items.map((item, i) => mediaCard(item, i, i < 12, flatAll)).join("");
   let content;
   if (home && (dirs.length || items.length)) {
     const rows = shelves.length ? shelves.map((shelf,i) => libraryShelf(shelf,i,gridClass)).join("") :
@@ -482,40 +539,34 @@ function renderLibrary() {
       ? `<section class="library-shelf" aria-label="文件夹列表">${items.length ? `<h3>文件夹 <small>${dirs.length}</small></h3>` : ""}<div class="folder-grid ${gridClass}">${dirs.map(folderCard).join("")}</div></section>`
       : "";
     const mediaSection = items.length
-      ? `${dirs.length ? `<section class="library-shelf" aria-label="当前目录视频"><h3>当前目录视频 <small>${libraryData.total}</small></h3>` : ""}<div class="media-grid ${gridClass}">${films}</div>${loadMore}${dirs.length ? "</section>" : ""}`
+      ? `${dirs.length ? `<section class="library-shelf" aria-label="当前目录视频"><h3>当前目录视频 <small>${libraryData.total}</small></h3>` : ""}<div class="media-grid ${flatAll ? "film-shelf " : ""}${gridClass}">${films}</div>${loadMore}${dirs.length ? "</section>" : ""}`
       : dirs.length
         ? ""
         : empty;
     content = `${folderSection}${mediaSection}`;
   }
-  const spotlightSlides = home && configured ? buildSpotlightSlides(shelves, items) : [];
+  const bannerMode = serverState.settings.homeBannerMode || "none";
+  const bannerSlides = (home || flatAll) && configured ? buildBannerSlides(bannerMode, shelves, items, libraryData.lastPlayed) : [];
   const hero = !configured && home
     ? `<section class="hero"><div class="hero-image"></div><div class="hero-content"><div class="eyebrow"><i></i>映屿 · 私人影院</div><h1>你的本地影片库</h1><p>添加视频目录，按系列、季度和单片浏览。</p><div class="hero-actions"><button class="button primary" data-action="settings">${icon("folder")}添加视频目录</button></div></div></section>`
-    : renderSpotlight(spotlightSlides);
+    : renderSpotlight(bannerSlides, bannerMode);
   $("#library-main").innerHTML =
     `${hero}${serverState.scan?.error ? `<div class="error-banner" style="margin-top:20px">${icon("folder")}${esc(serverState.scan.error)}</div>` : ""}${breadcrumbs}<section id="collection"><div class="section-heading library-heading"><div><h2>${esc(heading)}<small>${esc(countText)}</small></h2></div>${headingActions}</div>${configured || !home ? content : ""}</section>`;
-  wireSpotlight(spotlightSlides);
-  const jumpBtn = $("#series-jump-btn"), jumpMenu = $("#series-jump-menu");
-  if (jumpBtn && jumpMenu) {
-    jumpBtn.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const open = jumpMenu.hidden;
-      jumpMenu.hidden = !open;
-      jumpBtn.setAttribute("aria-expanded", String(open));
-    });
-    document.addEventListener("click", (event) => {
-      if (!jumpMenu.isConnected) return;
-      if (!jumpMenu.hidden && !event.target.closest(".series-jump-wrapper")) {
-        jumpMenu.hidden = true;
-        jumpBtn.setAttribute("aria-expanded", "false");
-      }
-    });
-  }
+  wireSpotlight(bannerSlides);
+  $$("[data-action='toggle-all']").forEach((button) =>
+    button.addEventListener("click", () => {
+      allMode = !allMode;
+      page = 1;
+      saveLocation(true);
+      loadLibrary();
+    }),
+  );
   $$("[data-directory]").forEach((button) =>
     button.addEventListener("click", () => {
       saveLocation();
       directory = button.dataset.directory;
       query = "";
+      allMode = false;
       page = 1;
       if ($("#search")) $("#search").value = "";
       saveLocation(true);
@@ -554,18 +605,6 @@ function libraryShelf(shelf, index, gridClass) {
   return `<section class="library-shelf library-row" id="${id}" aria-labelledby="${id}-title" tabindex="-1"><div class="shelf-heading"><h3 id="${id}-title">${esc(title)} <small>${count}</small></h3><div class="shelf-actions">${all}${arrows}</div></div><div class="media-grid shelf-track ${hasArtwork ? "shelf-with-art" : ""} ${gridClass}">${cards}</div></section>`;
 }
 function wireShelfScrolling() {
-  for (const button of $$("[data-shelf-target]")) {
-    button.onclick = () => {
-      const shelf = document.getElementById(button.dataset.shelfTarget);
-      const jumpMenu = $("#series-jump-menu"), jumpBtn = $("#series-jump-btn");
-      if (jumpMenu && jumpBtn) {
-        jumpMenu.hidden = true;
-        jumpBtn.setAttribute("aria-expanded", "false");
-      }
-      shelf?.scrollIntoView({block:"start"});
-      shelf?.focus({preventScroll:true});
-    };
-  }
   shelfObserver?.disconnect();
   const rows = $$(".library-row");
   if (!rows.length) return;
@@ -612,8 +651,9 @@ function collectionCard(dir, index, eager = false) {
   const statusBadge = watchedAll ? '<span class="collection-watched">已看完</span>' : "";
   return `<button type="button" class="media-card collection-card${dir.posterUrl ? " has-cover" : ""}${watchedAll ? " is-watched" : ""}" data-directory="${esc(dir.path)}" aria-label="${esc(`打开${title}，${count}${watchedAll ? "，已看完" : ""}`)}" title="${esc(dir.name)}" style="--card-colors:${coverPalette[index % coverPalette.length]}">${dir.posterUrl ? posterImageMarkup(dir.posterUrl, eager) : `<span class="collection-icon">${icon(dir.kind === "versions" ? "copy" : "film")}</span>`}<div class="collection-badges"><span class="collection-type">${type}</span>${statusBadge}</div><span class="collection-info"><strong>${esc(title)}</strong><span>${count}</span></span><span class="collection-arrow">${icon("chevron")}</span></button>`;
 }
-function mediaCard(item, index, eager = false) {
-  const title = (view === "folders" ? item.title : item.displayTitle) || item.title || item.name;
+function mediaCard(item, index, eager = false, showSeriesContext = false) {
+  const rawTitle = (view === "folders" ? item.title : item.displayTitle) || item.title || item.name;
+  const title = showSeriesContext ? itemContextualTitle(item) : rawTitle;
   const details = [item.year, formatSize(item.size)].filter(Boolean).join(" · ");
   const progress = item.progress?.duration
     ? Math.min(100, (item.progress.position / item.progress.duration) * 100) : 0;
@@ -786,8 +826,9 @@ async function showSettings() {
     return;
   }
   const s = serverState.settings;
+  const bannerMode = s.homeBannerMode || "none";
   openOverlay(
-    `<section class="drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title"><header class="drawer-head"><div><h2 id="settings-title">影院设置</h2></div>${iconButton("close", "关闭设置", "close-overlay")}</header><div class="drawer-body"><form id="settings-form"><section class="settings-section"><div class="section-label">${icon("folder")}片库与服务</div><label class="field"><span>视频目录</span><input class="text-input" name="mediaRoot" value="${esc(s.mediaRoot)}" placeholder="例如 D:\\视频" autocomplete="off"><small>填写电脑本地的影视文件夹路径。</small></label><label class="field"><span>服务端口</span><input class="text-input" name="port" type="number" min="1" max="65535" step="1" value="${s.port}" required inputmode="numeric"><small>修改端口保存后将自动打开新地址。</small></label><div id="settings-error" class="inline-error" role="alert"></div><button class="button primary settings-save" type="submit">保存并应用 ${icon("arrow")}</button></section></form><section class="settings-section"><div class="section-label">${icon("drive")}观看记录与缓存</div><div class="toggle-row"><div><h3>开启缓存</h3><p>记录观看进度，下次打开直接续播</p></div><button class="switch" id="cache-switch" type="button" role="switch" aria-checked="${s.cacheEnabled}" aria-label="开启缓存"></button></div><p class="help-text">关闭后将不再保存观看记录；视频原文件始终保留。</p><div class="cache-clean"><span>清理临时数据与不再使用的缓存</span><button type="button" class="button secondary" id="clear-cache">清理缓存</button></div><div id="cache-message" class="inline-success" role="status"></div></section></div></section>`,
+    `<section class="drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title"><header class="drawer-head"><div><h2 id="settings-title">影院设置</h2></div>${iconButton("close", "关闭设置", "close-overlay")}</header><div class="drawer-body"><form id="settings-form"><section class="settings-section"><div class="section-label">${icon("folder")}片库与服务</div><label class="field"><span>视频目录</span><input class="text-input" name="mediaRoot" value="${esc(s.mediaRoot)}" placeholder="例如 D:\\视频" autocomplete="off"><small>填写电脑本地的影视文件夹路径。</small></label><label class="field"><span>服务端口</span><input class="text-input" name="port" type="number" min="1" max="65535" step="1" value="${s.port}" required inputmode="numeric"><small>修改端口保存后将自动打开新地址。</small></label><div id="settings-error" class="inline-error" role="alert"></div><button class="button primary settings-save" type="submit">保存并应用 ${icon("arrow")}</button></section></form><section class="settings-section"><div class="section-label">${icon("film")}首页横幅展示</div><div class="toggle-row"><div><h3>精选推荐横幅</h3><p>首页顶部轮播展示片库里的精选剧集与影片</p></div><button class="switch" id="banner-spotlight-switch" type="button" role="switch" aria-checked="${bannerMode === "spotlight"}" aria-label="精选推荐横幅"></button></div><div class="toggle-row" style="margin-top:14px"><div><h3>上次播放横幅</h3><p>首页顶部固定展示上一次播放的视频，不轮换</p></div><button class="switch" id="banner-last-switch" type="button" role="switch" aria-checked="${bannerMode === "last_played"}" aria-label="上次播放横幅"></button></div><p class="help-text">以上两项仅可开启其中一项，或全部关闭。</p><div id="banner-message" class="inline-success" role="status"></div></section><section class="settings-section"><div class="section-label">${icon("drive")}观看记录与缓存</div><div class="toggle-row"><div><h3>开启缓存</h3><p>记录观看进度，下次打开直接续播</p></div><button class="switch" id="cache-switch" type="button" role="switch" aria-checked="${s.cacheEnabled}" aria-label="开启缓存"></button></div><p class="help-text">关闭后将不再保存观看记录；视频原文件始终保留。</p><div class="cache-clean"><span>清理临时数据与不再使用的缓存</span><button type="button" class="button secondary" id="clear-cache">清理缓存</button></div><div id="cache-message" class="inline-success" role="status"></div></section></div></section>`,
   );
   $("#settings-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -802,6 +843,7 @@ async function showSettings() {
         mediaRoot: form.mediaRoot.value.trim(),
         port: Number(form.port.value),
         cacheEnabled: serverState.settings.cacheEnabled,
+        homeBannerMode: serverState.settings.homeBannerMode || "none",
       });
       serverState = data;
       if (form.isConnected) closeOverlay();
@@ -830,6 +872,36 @@ async function showSettings() {
       button.innerHTML = `保存并应用 ${icon("arrow")}`;
     }
   });
+  const spotlightSwitch = $("#banner-spotlight-switch");
+  const lastPlayedSwitch = $("#banner-last-switch");
+  const bannerMessage = $("#banner-message");
+  const setHomeBanner = async (targetMode) => {
+    const currentMode = serverState.settings.homeBannerMode || "none";
+    const nextMode = currentMode === targetMode ? "none" : targetMode;
+    spotlightSwitch.disabled = true;
+    lastPlayedSwitch.disabled = true;
+    try {
+      serverState = await api("/api/settings", { homeBannerMode: nextMode });
+      spotlightSwitch.setAttribute("aria-checked", String(nextMode === "spotlight"));
+      lastPlayedSwitch.setAttribute("aria-checked", String(nextMode === "last_played"));
+      bannerMessage.textContent =
+        nextMode === "spotlight"
+          ? "已开启精选推荐横幅。"
+          : nextMode === "last_played"
+            ? serverState.settings.cacheEnabled
+              ? "已开启上次播放横幅。"
+              : "已开启上次播放横幅（需同时开启缓存才会记录）。"
+            : "首页横幅已关闭。";
+      if (!player && libraryData) renderLibrary();
+    } catch (error) {
+      bannerMessage.textContent = error.message;
+    } finally {
+      spotlightSwitch.disabled = false;
+      lastPlayedSwitch.disabled = false;
+    }
+  };
+  spotlightSwitch.addEventListener("click", () => setHomeBanner("spotlight"));
+  lastPlayedSwitch.addEventListener("click", () => setHomeBanner("last_played"));
   $("#cache-switch").addEventListener("click", async (event) => {
     const button = event.currentTarget;
     const message = $("#cache-message");
@@ -839,6 +911,7 @@ async function showSettings() {
       serverState = await api("/api/settings", { cacheEnabled: enabled });
       button.setAttribute("aria-checked", String(enabled));
       if (!enabled) thumbnails.clear();
+      if (!player && libraryData) await loadLibrary(false);
       message.textContent = enabled
         ? "缓存已开启，将记录你的观看进度。"
         : "缓存已关闭，观看记录已清理。";
@@ -855,6 +928,7 @@ async function showSettings() {
     try {
       await api("/api/cache/clear", {});
       thumbnails.clear();
+      if (!player && libraryData) await loadLibrary(false);
       message.textContent = "缓存已清理，当前播放不受影响。";
     } catch (error) {
       message.textContent = error.message;
