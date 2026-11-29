@@ -126,17 +126,27 @@ function formatSize(bytes) {
     ? `${(bytes / 1024 ** 3).toFixed(1)} GB`
     : `${(bytes / 1024 ** 2).toFixed(0)} MB`;
 }
-function playerTabTitle(item) {
+function playerSeriesParts(item) {
   const parts = (item.directory || "").split("/").filter(Boolean);
   const seasonFolder = parts.at(-1) || "";
   const numericEpisode = /^\d{1,3}$/.test(item.title || "");
   const season = /第[一二三四五六七八九十百\d]+季/i.exec(seasonFolder)?.[0]
     || /season[ _-]*\d+/i.exec(seasonFolder)?.[0];
-  const episodeTitle = item.displayTitle || item.title || item.name;
-  if (!numericEpisode || !season) return `${episodeTitle} · 映屿`;
   const series = (parts.at(-2) || "")
     .replace(/\s*\d+\s*[-–—~]\s*\d+\s*季.*$/u, "")
     .trim();
+  return { seasonFolder, numericEpisode, season, series };
+}
+function playerDirectoryLabel(item) {
+  const { season, series } = playerSeriesParts(item);
+  if (series && season) return `${series} · ${season}`;
+  if (season) return season;
+  return item.directory || "视频库";
+}
+function playerTabTitle(item) {
+  const { numericEpisode, season, series } = playerSeriesParts(item);
+  const episodeTitle = item.displayTitle || item.title || item.name;
+  if (!numericEpisode || !season) return `${episodeTitle} · 映屿`;
   return `${series ? `${series} · ` : ""}${season} · 第 ${Number(item.title)} 集 · 映屿`;
 }
 function brand() {
@@ -457,8 +467,9 @@ function mediaCard(item, index, eager = false) {
   const duration = cached?.duration || item.progress?.duration;
   const unsupported = item.extension === "rmvb";
   const episodeMatch = libraryData?.current?.kind === "season" && /^第\s*(\d+)\s*集$/.exec(item.displayTitle || "");
+  const episodeNum = episodeMatch ? String(Number(episodeMatch[1])).padStart(2, "0") : "";
   const episodeOverlay = episodeMatch
-    ? `<div class="episode-badge-overlay" aria-hidden="true"><span class="episode-badge-num">${Number(episodeMatch[1])}</span><span class="episode-badge-text">第 ${Number(episodeMatch[1])} 集</span></div>`
+    ? `<div class="episode-badge-overlay" aria-hidden="true"><span class="episode-badge-num">EP ${episodeNum}</span></div>`
     : "";
   const classes = `media-card${item.posterUrl ? " artwork-card" : ""}${unsupported ? " unavailable-card" : ""}${episodeOverlay ? " episode-card" : ""}`;
   const content = `<div class="poster" style="--poster-bg:linear-gradient(140deg,${coverPalette[index % coverPalette.length]})"><span class="poster-monogram">${icon("film")}</span>${poster ? posterImageMarkup(poster, eager) : ""}${episodeOverlay}${unsupported ? '<span class="format-badge">原画不支持</span>' : `<span class="card-play">${icon("play")}</span>`}<span class="duration-badge">${duration ? formatTime(duration) : ""}</span>${progress ? `<span class="card-progress" style="width:${progress}%"></span>` : ""}</div><h3>${esc(title)}</h3><div class="card-meta"><span>${esc(details)}</span>${progress ? `<span>${progress > 98 ? "已看完" : `已观看 ${Math.floor(progress)}%`}</span>` : ""}</div>`;
@@ -749,7 +760,8 @@ async function renderPlayer(id) {
     lastSaved: 0,
   };
   document.title = playerTabTitle(data.item);
-  app.innerHTML = `<div class="player-shell"><header class="player-topbar"><div class="player-topbar-left">${brand()}<span class="video-path" id="video-path">${esc(data.item.directory || "视频库")}</span></div><div class="topbar-actions"><a class="button secondary" href="/">${icon("library")}视频库</a>${iconButton("settings", "影院设置", "settings")}</div></header><main class="player-layout"><div class="player-primary"><div class="video-stage"><video id="video" playsinline webkit-playsinline preload="metadata" disablepictureinpicture></video><div class="player-message" id="player-message" data-state="loading">${LOADING_MARKUP}</div></div><div class="fullscreen-clock" id="fullscreen-clock" aria-hidden="true"></div><div class="player-controls"><label class="sr-only" for="seek">播放进度</label><input class="range" id="seek" type="range" min="0" max="1000" value="0" step="any" aria-label="播放进度"><div class="controls-row">${iconButton("previous", "上一项", "previous")}${iconButton("play", "播放", "play")}${iconButton("next", "下一项", "next")}<span class="time-display"><strong id="current-time">00:00</strong> / <span id="duration">00:00</span></span><span class="controls-spacer"></span>${iconButton("volume", "静音", "mute")}<input class="range volume-range" id="volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="音量"><div class="speed-wrapper"><button class="speed-button" id="speed-button" aria-label="播放速度" aria-expanded="false" aria-controls="speed-menu">1.0×</button><div class="speed-menu" id="speed-menu" role="group" aria-label="播放速度选项" hidden>${speeds.map((s) => `<button data-speed="${s}" class="${s === 1 ? "selected" : ""}" aria-pressed="${s === 1}">${speedLabel(s)}</button>`).join("")}</div></div><div class="subtitle-wrapper" hidden><button class="subtitle-button" id="subtitle-button" aria-label="字幕" aria-expanded="false" aria-controls="subtitle-menu">字幕关闭</button><div class="subtitle-menu" id="subtitle-menu" role="group" aria-label="字幕选项" hidden></div></div>${iconButton("list", "收起播放列表", "queue")}${iconButton("fullscreen", "全屏", "fullscreen")}</div></div><div class="player-info"><h1 id="video-title">${esc(data.item.title || data.item.name)}</h1><div class="player-subtitle"><span id="video-details">${esc(data.item.extension?.toUpperCase() || "")} · ${formatSize(data.item.size)}</span><span>独立播放会话</span></div></div><div class="keyboard-help"><span><kbd>Space</kbd>播放 / 暂停</span><span><kbd>← →</kbd>快退 / 快进</span><span><kbd>↑ ↓</kbd>音量</span><span><kbd>F</kbd>全屏</span><span><kbd>M</kbd>静音</span></div></div><aside class="queue"><div class="queue-head"><div class="queue-title">播放列表 <span>${player.queue.length} 个视频</span></div><p>${esc(data.item.directory || "视频库")}</p></div><div class="queue-list" id="queue-list"></div></aside></main></div>`;
+  const dirLabel = playerDirectoryLabel(data.item);
+  app.innerHTML = `<div class="player-shell"><header class="player-topbar"><div class="player-topbar-left">${brand()}<span class="video-path" id="video-path" title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</span></div><div class="topbar-actions"><a class="button secondary" href="/">${icon("library")}视频库</a>${iconButton("settings", "影院设置", "settings")}</div></header><main class="player-layout"><div class="player-primary"><div class="video-stage"><video id="video" playsinline webkit-playsinline preload="metadata" disablepictureinpicture></video><div class="player-message" id="player-message" data-state="loading">${LOADING_MARKUP}</div></div><div class="fullscreen-clock" id="fullscreen-clock" aria-hidden="true"></div><div class="player-controls"><label class="sr-only" for="seek">播放进度</label><input class="range" id="seek" type="range" min="0" max="1000" value="0" step="any" aria-label="播放进度"><div class="controls-row">${iconButton("previous", "上一项", "previous")}${iconButton("play", "播放", "play")}${iconButton("next", "下一项", "next")}<span class="time-display"><strong id="current-time">00:00</strong> / <span id="duration">00:00</span></span><span class="controls-spacer"></span>${iconButton("volume", "静音", "mute")}<input class="range volume-range" id="volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="音量"><div class="speed-wrapper"><button class="speed-button" id="speed-button" aria-label="播放速度" aria-expanded="false" aria-controls="speed-menu">1.0×</button><div class="speed-menu" id="speed-menu" role="group" aria-label="播放速度选项" hidden>${speeds.map((s) => `<button data-speed="${s}" class="${s === 1 ? "selected" : ""}" aria-pressed="${s === 1}">${speedLabel(s)}</button>`).join("")}</div></div><div class="subtitle-wrapper" hidden><button class="subtitle-button" id="subtitle-button" aria-label="字幕" aria-expanded="false" aria-controls="subtitle-menu">字幕关闭</button><div class="subtitle-menu" id="subtitle-menu" role="group" aria-label="字幕选项" hidden></div></div>${iconButton("list", "收起播放列表", "queue")}${iconButton("fullscreen", "全屏", "fullscreen")}</div></div><div class="player-info"><h1 id="video-title">${esc(data.item.displayTitle || data.item.title || data.item.name)}</h1><div class="player-subtitle"><span id="video-details">${esc(data.item.extension?.toUpperCase() || "")} · ${formatSize(data.item.size)}</span><span>独立播放会话</span></div></div><div class="keyboard-help"><span><kbd>Space</kbd>播放 / 暂停</span><span><kbd>← →</kbd>快退 / 快进</span><span><kbd>↑ ↓</kbd>音量</span><span><kbd>F</kbd>全屏</span><span><kbd>M</kbd>静音</span></div></div><aside class="queue"><div class="queue-head"><div class="queue-title">播放列表 <span>${player.queue.length} 个视频</span></div><p title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</p></div><div class="queue-list" id="queue-list"></div></aside></main></div>`;
   renderQueue();
   wirePlayer();
   setVideo(data.item);
@@ -1298,8 +1310,15 @@ async function setVideo(item) {
   video.removeAttribute("src");
   video.load();
   video.playbackRate = player.rate;
-  $("#video-title").textContent = item.title || item.name;
-  $("#video-path").textContent = item.directory || "视频库";
+  const dirLabel = playerDirectoryLabel(item);
+  $("#video-title").textContent = item.displayTitle || item.title || item.name;
+  $("#video-path").textContent = dirLabel;
+  $("#video-path").title = item.directory || "视频库";
+  const queuePath = $(".queue-head p");
+  if (queuePath) {
+    queuePath.textContent = dirLabel;
+    queuePath.title = item.directory || "视频库";
+  }
   $("#video-details").textContent =
     `${item.extension?.toUpperCase() || ""} · ${formatSize(item.size)}`;
   document.title = playerTabTitle(item);
@@ -1320,7 +1339,7 @@ async function setVideo(item) {
     const tracks = (info.subtitles || []).filter(t => t.supported || t.codec === "hdmv_pgs_subtitle");
     if (subtitleWrapper) subtitleWrapper.hidden = tracks.length === 0;
     player.subtitleIndex = (tracks.find(t => /^(chi|zho|zh)(-|$)/i.test(t.language || "")) || tracks.find(t => t.default))?.index ?? null;
-    const subtitleOptions = [{ index: null, label: "字幕关闭" }, ...tracks.map((t, i) => ({ index: t.index, label: `字幕${i + 1}` }))];
+    const subtitleOptions = [{ index: null, label: "字幕关闭" }, ...tracks.map((t, i) => ({ index: t.index, label: `字幕 ${i + 1}` }))];
     const renderSubtitleMenu = () => {
       const active = subtitleOptions.find((o) => o.index === player.subtitleIndex) || subtitleOptions[0];
       $("#subtitle-button").textContent = active.label;
