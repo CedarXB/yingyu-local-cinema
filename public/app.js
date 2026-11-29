@@ -28,8 +28,6 @@ const paths = {
   chevron: '<path d="m9 5 7 7-7 7"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
-  refresh:
-    '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 13 2M18 18a8 8 0 0 1-13-2"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   shield:
@@ -521,8 +519,8 @@ function renderLibrary() {
     : "";
   const segmentedControl = `<div class="segmented" aria-label="显示方式"><button type="button" class="${!flatAll && layout === "grid" ? "active" : ""}" data-layout="grid" aria-label="网格视图" title="网格视图">${icon("library")}</button><button type="button" class="${!flatAll && layout === "list" ? "active" : ""}" data-layout="list" aria-label="列表视图" title="列表视图">${icon("list")}</button>${allSegmentButton}</div>`;
   const headingActions = configured && (items.length || dirs.length || shelves.length || !home)
-    ? `<div class="heading-actions">${segmentedControl}${iconButton("refresh", "刷新资源索引", "refresh")}</div>`
-    : configured ? `<div class="heading-actions">${showAllToggle ? segmentedControl : ""}${iconButton("refresh", "刷新资源索引", "refresh")}</div>` : "";
+    ? `<div class="heading-actions">${segmentedControl}</div>`
+    : configured && showAllToggle ? `<div class="heading-actions">${segmentedControl}</div>` : "";
   const loadMore = items.length < libraryData.total
     ? '<button class="button secondary load-more" data-action="more">加载更多视频</button>' : "";
   const empty = `<div class="empty-state">${icon(view === "recent" ? "clock" : "film")}<h3>${query ? "未找到匹配的视频" : view === "recent" ? "还没有观看记录" : serverState.scan?.scanning ? "正在扫描视频" : "这里还没有视频"}</h3><p>${query ? "可以用片名、年份或原文件名搜索。" : view === "recent" ? "开启缓存后，观看进度会记录在这里。" : "添加视频目录后即可浏览本地收藏。"}</p>${!configured ? '<button class="button primary" data-action="settings">添加视频目录</button>' : ""}</div>`;
@@ -2079,18 +2077,6 @@ document.addEventListener("click", async (event) => {
     page++;
     saveLocation();
     loadLibrary(false, true);
-  } else if (action === "refresh") {
-    button.disabled = true;
-    try {
-      await api("/api/refresh", {});
-      toast("正在刷新资源索引");
-      serverState = await api("/api/state");
-      await loadLibrary(false);
-    } catch (error) {
-      toast(error.message);
-    } finally {
-      button.disabled = false;
-    }
   } else if (action === "play") togglePlay();
   else if (action === "transcode" && player) {
     if (!player.originalUnavailable && $("#video")?.readyState > 0) {
