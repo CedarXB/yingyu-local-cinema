@@ -16,6 +16,8 @@ const httpError = (status, message) => Object.assign(new Error(message), {status
 const within = (root, target) => { const relative = path.relative(root, target); return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative)); };
 const isLoopback = (address = '') => address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
 const hash = value => crypto.createHash('sha256').update(value).digest('hex').slice(0, 24);
+const artworkVersion = stat => `${stat.size.toString(36)}-${Math.trunc(stat.mtimeMs).toString(36)}`;
+const artworkUrl = (id, version) => id ? `/api/artwork/${id}${version ? `?v=${version}` : ''}` : null;
 
 export function parseRange(header, size) {
   if (!header) return null;
@@ -95,7 +97,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     try { const real = await fsp.realpath(value.trim()); const stat = await fsp.stat(real); if (!stat.isDirectory()) throw new Error('不是目录'); await fsp.access(real, fs.constants.R_OK); const handle = await fsp.opendir(real); await handle.close(); return real; }
     catch { throw httpError(400, '视频目录不存在或无法读取，请检查路径和权限'); }
   }
-  const publicItem = item => ({id:item.id,name:item.name,title:path.parse(item.name).name,displayTitle:item.displayTitle,year:item.year,posterUrl:item.poster ? `/api/artwork/${item.id}` : null,directory:item.directory,relativePath:item.relativePath,size:item.size,modifiedAt:item.modifiedAt,extension:item.extension,progress:settings.cacheEnabled ? history[item.id] || null : null});
+  const publicItem = item => ({id:item.id,name:item.name,title:path.parse(item.name).name,displayTitle:item.displayTitle,year:item.year,posterUrl:item.poster ? artworkUrl(item.id, item.posterVersion) : null,directory:item.directory,relativePath:item.relativePath,size:item.size,modifiedAt:item.modifiedAt,extension:item.extension,progress:settings.cacheEnabled ? history[item.id] || null : null});
   const parentPath = value => path.posix.dirname(value).replace(/^\.$/,'');
   const makeDirectory = (name,path) => ({name,path,count:0,firstVideo:null,poster:null,seasons:0,hasVersions:false,year:yearPattern.exec(name)?.[1] || null});
   const directoryKind = dir => dir.seasons ? 'show' : seasonName(dir.name) ? 'season' : dir.count > 1 && dir.hasVersions && !isCollectionName(dir.name) ? 'versions' : 'collection';
@@ -117,7 +119,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     return counts;
   }
   const publicDirectory = (dir,grouped,watchedCounts) => ({name:dir.name,path:dir.path,count:dir.count,...(grouped ? {
-    displayTitle:folderTitle(dir.name),kind:directoryKind(dir),seasons:dir.seasons,posterUrl:dir.poster ? `/api/artwork/${dir.poster}` : null,
+    displayTitle:folderTitle(dir.name),kind:directoryKind(dir),seasons:dir.seasons,posterUrl:dir.poster ? artworkUrl(dir.poster, index.get(dir.poster)?.posterVersion) : null,
     watchedCount:watchedCounts?.get(dir.path) || 0,
   } : {})});
   const compareNames = (a,b) => a.localeCompare(b,'zh-CN',{numeric:true});
@@ -165,6 +167,14 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     scan = {scanning:true,error:null,count:index.size};
     const work = (async () => {
       const nextIndex = new Map(), nextDirectories = new Map([['',makeDirectory('视频库','')]]);
+      const posterVersions = new Map();
+      const readPosterVersion = (posterPath) => {
+        if (!posterPath) return Promise.resolve(null);
+        if (posterVersions.has(posterPath)) return posterVersions.get(posterPath);
+        const task = fsp.stat(posterPath).then(st => st.isFile() ? artworkVersion(st) : null).catch(() => null);
+        posterVersions.set(posterPath, task);
+        return task;
+      };
       try {
         if (!root) { if (generation === scanGeneration) { index = nextIndex; directories = nextDirectories; rootReal = ''; scan = {scanning:false,error:null,count:0}; } return; }
         const real = await validateDirectory(root), pending = [{absolute:real,relative:''}];
@@ -187,6 +197,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
                 const stat = await fsp.stat(absolute), id = hash(`${real}|${relative}|${stat.size}|${stat.mtimeMs}`);
                 const item = {id,name:entry.name,directory:directory.relative,relativePath:relative,size:stat.size,mtimeMs:stat.mtimeMs,modifiedAt:stat.mtime.toISOString(),extension,absolute};
                 Object.assign(item,await describeFile(item,names,onlyVideo,actual=>within(real,actual)));
+                item.posterVersion = await readPosterVersion(item.poster);
                 nextIndex.set(id,item);
                 current.hasVersions ||= isVersionLabel(entry.name);
                 for (let parent = directory.relative;; parent = parentPath(parent)) {
@@ -326,9 +337,21 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
           stat = await fsp.stat(actual);
           if (!stat.isFile()) throw new Error('无效海报');
         } catch { throw httpError(404,'海报不存在或无法读取'); }
-        res.writeHead(200,{'Content-Type':IMAGE_TYPES.get(path.extname(actual).toLowerCase()),'Content-Length':stat.size,'Cache-Control':'private, no-cache'});
+        const version = artworkVersion(stat);
+        const thumb = await mediaPipeline.artworkThumbnail(actual, stat);
+        const file = thumb ? thumb.file : actual;
+        const length = thumb ? thumb.size : stat.size;
+        const contentType = thumb ? thumb.contentType : IMAGE_TYPES.get(path.extname(actual).toLowerCase());
+        const etag = thumb ? thumb.etag : `"${hash(`${actual}|${stat.size}|${Math.trunc(stat.mtimeMs)}|raw`)}"`;
+        const cacheControl = url.searchParams.get('v') === version ? 'private, max-age=31536000, immutable' : 'private, no-cache';
+        const lastModified = stat.mtime.toUTCString();
+        if (req.headers['if-none-match'] === etag) {
+          res.writeHead(304, {'ETag':etag,'Last-Modified':lastModified,'Cache-Control':cacheControl});
+          return res.end();
+        }
+        res.writeHead(200,{'Content-Type':contentType,'Content-Length':length,'ETag':etag,'Last-Modified':lastModified,'Cache-Control':cacheControl});
         if (req.method === 'HEAD') return res.end();
-        const image = fs.createReadStream(actual); image.on('error',()=>res.destroy()); res.on('close',()=>image.destroy()); image.pipe(res); return;
+        const image = fs.createReadStream(file); image.on('error',()=>res.destroy()); res.on('close',()=>image.destroy()); image.pipe(res); return;
       }
       if (route.startsWith('/api/subtitles/') && ['GET','HEAD'].includes(req.method)) {
         const bitmap = /^\/api\/subtitles\/([a-f0-9]{24})\/(\d+)\.sup$/.exec(route);

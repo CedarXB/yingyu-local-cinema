@@ -323,17 +323,17 @@ function renderLibrary() {
   const loadMore = items.length < libraryData.total
     ? '<button class="button secondary load-more" data-action="more">加载更多视频</button>' : "";
   const empty = `<div class="empty-state">${icon(view === "recent" ? "clock" : "film")}<h3>${query ? "未找到匹配的视频" : view === "recent" ? "还没有观看记录" : serverState.scan?.scanning ? "正在扫描视频" : "这里还没有视频"}</h3><p>${query ? "可以用片名、年份或原文件名搜索。" : view === "recent" ? "开启缓存后，观看进度会记录在这里。" : "添加视频目录后即可浏览本地收藏。"}</p>${!configured ? '<button class="button primary" data-action="settings">添加视频目录</button>' : ""}</div>`;
-  const films = items.map(mediaCard).join("");
+  const films = items.map((item, i) => mediaCard(item, i, i < 12)).join("");
   let content;
   if (home && (dirs.length || items.length)) {
     const shelfIndex = shelves.length ? `<nav class="shelf-index" aria-label="跳到系列">${shelves.map((shelf,i) => `<button type="button" data-shelf-target="library-shelf-${i}">${esc(shelfTitle(shelf))}</button>`).join("")}${items.length ? '<button type="button" data-shelf-target="single-films">单片与散片</button>' : ""}</nav>` : "";
     const rows = shelves.length ? shelves.map((shelf,i) => libraryShelf(shelf,i,gridClass)).join("") :
-      dirs.length ? `<section class="library-shelf" aria-labelledby="series-heading"><h3 id="series-heading">系列与剧集 <small>${dirs.length}</small></h3><div class="media-grid series-grid ${gridClass}">${dirs.map(collectionCard).join("")}</div></section>` : "";
+      dirs.length ? `<section class="library-shelf" aria-labelledby="series-heading"><h3 id="series-heading">系列与剧集 <small>${dirs.length}</small></h3><div class="media-grid series-grid ${gridClass}">${dirs.map((dir, i) => collectionCard(dir, i, i < 12)).join("")}</div></section>` : "";
     const singles = items.length ? `<section class="library-shelf" id="single-films" aria-labelledby="films-heading" tabindex="-1"><h3 id="films-heading">单片与散片 <small>${libraryData.total}</small></h3><div class="media-grid film-shelf ${gridClass}">${films}</div>${loadMore}</section>` : "";
     content = `${shelfIndex}${rows}${singles}`;
   } else if (grouped && (dirs.length || items.length)) {
     const label = kind === "show" ? "按季浏览" : kind === "season" ? "本季剧集" : kind === "versions" ? "选择视频版本" : "系列内的影片";
-    const groups = dirs.map(collectionCard).join("");
+    const groups = dirs.map((dir, i) => collectionCard(dir, i, i < 12)).join("");
     content = `<section class="library-shelf" aria-label="${label}"><h3>${label}</h3><div class="media-grid ${kind === "show" ? "series-grid" : kind === "collection" ? "film-shelf" : ""} ${gridClass}">${films}${groups}</div>${loadMore}</section>`;
   } else {
     const folderSection = dirs.length
@@ -383,7 +383,10 @@ function libraryShelf(shelf, index, gridClass) {
   const title = shelfTitle(shelf);
   const count = shelf.kind === "show" ? `${shelf.seasons} 季 · ${shelf.count} 集` : `${shelf.totalEntries} 部`;
   const hasArtwork = shelf.entries.some(entry => entry.item?.posterUrl);
-  const cards = shelf.entries.map((entry,i) => entry.item ? mediaCard(entry.item,i) : collectionCard(entry.folder,i)).join("");
+  const cards = shelf.entries.map((entry,i) => {
+    const eager = index < 2 && i < 6;
+    return entry.item ? mediaCard(entry.item, i, eager) : collectionCard(entry.folder, i, eager);
+  }).join("");
   const all = shelf.related
     ? shelf.totalEntries > shelf.entries.length ? '<a class="shelf-all" href="/?q=%E9%99%B7%E8%90%BD">查看全部</a>' : ""
     : `<button type="button" class="shelf-all" data-directory="${esc(shelf.path)}" aria-label="查看${esc(title)}全部">查看全部 ${icon("chevron")}</button>`;
@@ -426,7 +429,10 @@ function folderCard(dir) {
   const countLabel = dir.count ? `${dir.count} 个视频` : "空文件夹";
   return `<button type="button" class="folder-card" data-directory="${esc(dir.path)}" aria-label="${esc(`打开文件夹 ${dir.name}，${countLabel}`)}" title="${esc(dir.name)}"><span class="folder-card-icon">${icon("folder")}</span><span class="folder-card-body"><strong>${esc(dir.name)}</strong><span>${countLabel}</span></span><span class="folder-card-arrow">${icon("chevron")}</span></button>`;
 }
-function collectionCard(dir, index) {
+function posterImageMarkup(src, eager = false) {
+  return `<img src="${esc(src)}" alt="" loading="${eager ? "eager" : "lazy"}"${eager ? ' fetchpriority="high"' : ""} decoding="async">`;
+}
+function collectionCard(dir, index, eager = false) {
   const title = dir.displayTitle || dir.name;
   const watchedCount = Number(dir.watchedCount) || 0;
   const watchedAll = dir.count > 0 && watchedCount >= dir.count;
@@ -439,9 +445,9 @@ function collectionCard(dir, index) {
   };
   const [type, count] = labels[dir.kind] || labels.collection;
   const statusBadge = watchedAll ? '<span class="collection-watched">已看完</span>' : "";
-  return `<button type="button" class="media-card collection-card${dir.posterUrl ? " has-cover" : ""}${watchedAll ? " is-watched" : ""}" data-directory="${esc(dir.path)}" aria-label="${esc(`打开${title}，${count}${watchedAll ? "，已看完" : ""}`)}" title="${esc(dir.name)}" style="--card-colors:${coverPalette[index % coverPalette.length]}">${dir.posterUrl ? `<img src="${esc(dir.posterUrl)}" alt="" loading="lazy" decoding="async">` : `<span class="collection-icon">${icon(dir.kind === "versions" ? "copy" : "film")}</span>`}<div class="collection-badges"><span class="collection-type">${type}</span>${statusBadge}</div><span class="collection-info"><strong>${esc(title)}</strong><span>${count}</span></span><span class="collection-arrow">${icon("chevron")}</span></button>`;
+  return `<button type="button" class="media-card collection-card${dir.posterUrl ? " has-cover" : ""}${watchedAll ? " is-watched" : ""}" data-directory="${esc(dir.path)}" aria-label="${esc(`打开${title}，${count}${watchedAll ? "，已看完" : ""}`)}" title="${esc(dir.name)}" style="--card-colors:${coverPalette[index % coverPalette.length]}">${dir.posterUrl ? posterImageMarkup(dir.posterUrl, eager) : `<span class="collection-icon">${icon(dir.kind === "versions" ? "copy" : "film")}</span>`}<div class="collection-badges"><span class="collection-type">${type}</span>${statusBadge}</div><span class="collection-info"><strong>${esc(title)}</strong><span>${count}</span></span><span class="collection-arrow">${icon("chevron")}</span></button>`;
 }
-function mediaCard(item, index) {
+function mediaCard(item, index, eager = false) {
   const title = (view === "folders" ? item.title : item.displayTitle) || item.title || item.name;
   const details = [item.year, formatSize(item.size)].filter(Boolean).join(" · ");
   const progress = item.progress?.duration
@@ -455,7 +461,7 @@ function mediaCard(item, index) {
     ? `<div class="episode-badge-overlay" aria-hidden="true"><span class="episode-badge-num">${Number(episodeMatch[1])}</span><span class="episode-badge-text">第 ${Number(episodeMatch[1])} 集</span></div>`
     : "";
   const classes = `media-card${item.posterUrl ? " artwork-card" : ""}${unsupported ? " unavailable-card" : ""}${episodeOverlay ? " episode-card" : ""}`;
-  const content = `<div class="poster" style="--poster-bg:linear-gradient(140deg,${coverPalette[index % coverPalette.length]})"><span class="poster-monogram">${icon("film")}</span>${poster ? `<img src="${esc(poster)}" alt="" loading="lazy" decoding="async">` : ""}${episodeOverlay}${unsupported ? '<span class="format-badge">原画不支持</span>' : `<span class="card-play">${icon("play")}</span>`}<span class="duration-badge">${duration ? formatTime(duration) : ""}</span>${progress ? `<span class="card-progress" style="width:${progress}%"></span>` : ""}</div><h3>${esc(title)}</h3><div class="card-meta"><span>${esc(details)}</span>${progress ? `<span>${progress > 98 ? "已看完" : `已观看 ${Math.floor(progress)}%`}</span>` : ""}</div>`;
+  const content = `<div class="poster" style="--poster-bg:linear-gradient(140deg,${coverPalette[index % coverPalette.length]})"><span class="poster-monogram">${icon("film")}</span>${poster ? posterImageMarkup(poster, eager) : ""}${episodeOverlay}${unsupported ? '<span class="format-badge">原画不支持</span>' : `<span class="card-play">${icon("play")}</span>`}<span class="duration-badge">${duration ? formatTime(duration) : ""}</span>${progress ? `<span class="card-progress" style="width:${progress}%"></span>` : ""}</div><h3>${esc(title)}</h3><div class="card-meta"><span>${esc(details)}</span>${progress ? `<span>${progress > 98 ? "已看完" : `已观看 ${Math.floor(progress)}%`}</span>` : ""}</div>`;
   const filename = `title="${esc(item.name)}"`;
   if (unsupported)
     return `<a class="${classes}" href="/watch?id=${encodeURIComponent(item.id)}" target="_blank" rel="noopener" aria-label="查看 ${esc(title)} 的播放选项（新标签页）" ${filename}>${content}<p class="unavailable-note">打开播放选项</p></a>`;

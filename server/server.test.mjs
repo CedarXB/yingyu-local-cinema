@@ -8,10 +8,14 @@ import http from 'node:http';
 import dgram from 'node:dgram';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createApplication, parseRange } from './index.mjs';
 import { startDiscovery } from './discovery.mjs';
 import { sameProjectRoot } from './instance-utils.mjs';
-import { MediaPipeline } from './media-pipeline.mjs';
+import { MediaPipeline, resolveMediaTools } from './media-pipeline.mjs';
+
+const execFileAsync = promisify(execFile);
 
 async function availablePort() { const server = net.createServer(); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve)); const port = server.address().port; await new Promise(resolve=>server.close(resolve)); return port; }
 async function fixture(t, host = '127.0.0.1', options = {}) {
@@ -477,4 +481,46 @@ test('sameProjectRoot matches Windows drive letter and path casing insensitively
   assert.equal(sameProjectRoot('e:\\projects\\本地网页播放器','D:\\projects\\本地网页播放器','win32'),false);
   assert.equal(sameProjectRoot('/srv/Cinema','/srv/cinema','linux'),false);
   assert.equal(sameProjectRoot(null,'E:\\projects\\本地网页播放器','win32'),false);
+});
+
+test('artwork endpoint sets immutable cache headers, handles 304, and caches resized thumbnails without altering source posters',async t=>{
+  const tools=resolveMediaTools(process.cwd());
+  const {root,media,origin,call}=await fixture(t,'127.0.0.1',{mediaPipelineOptions:{ffmpegPath:tools.ffmpeg,ffprobePath:tools.ffprobe,artworkThumbnailMinBytes:4096}});
+  const filmDir=path.join(media,'测试大图');
+  await fs.mkdir(filmDir,{recursive:true});
+  await fs.writeFile(path.join(filmDir,'movie.mp4'),'video');
+  const posterFile=path.join(filmDir,'poster.jpg');
+  if (tools.ffmpeg) {
+    await execFileAsync(tools.ffmpeg,['-hide_banner','-nostdin','-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=1200x1800:rate=1','-frames:v','1','-q:v','1',posterFile]);
+  } else {
+    await fs.writeFile(posterFile,Buffer.alloc(8192,1));
+  }
+  const sourceStat=await fs.stat(posterFile);
+  await call('/api/settings',{mediaRoot:media});
+  const list=(await call('/api/library?grouped=true')).body;
+  const item=list.items.find(entry=>entry.name==='movie.mp4');
+  assert.ok(item?.posterUrl?.includes('?v='));
+
+  const first=await fetch(origin+item.posterUrl);
+  assert.equal(first.status,200);
+  assert.equal(first.headers.get('cache-control'),'private, max-age=31536000, immutable');
+  const etag=first.headers.get('etag');
+  assert.ok(etag);
+  const body=Buffer.from(await first.arrayBuffer());
+  if (tools.ffmpeg) {
+    assert.ok(body.length > 0 && body.length < sourceStat.size);
+    const cacheFiles=await fs.readdir(path.join(root,'cache','artwork'));
+    assert.equal(cacheFiles.length,1);
+  }
+  assert.equal((await fs.stat(posterFile)).size,sourceStat.size);
+
+  const revalidated=await fetch(origin+item.posterUrl,{headers:{'If-None-Match':etag}});
+  assert.equal(revalidated.status,304);
+
+  const unversioned=await fetch(origin+item.posterUrl.split('?')[0]);
+  assert.equal(unversioned.status,200);
+  assert.equal(unversioned.headers.get('cache-control'),'private, no-cache');
+
+  await call('/api/cache/clear',{});
+  await assert.rejects(fs.access(path.join(root,'cache','artwork')),{code:'ENOENT'});
 });

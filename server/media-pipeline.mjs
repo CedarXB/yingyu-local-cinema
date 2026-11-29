@@ -748,9 +748,13 @@ export class MediaPipeline {
     probeTimeoutMs = 25000,
     initialBurst = true,
     subtitleTimeoutMs = 15000,
+    artworkThumbnailMinBytes = 120 * 1024,
+    artworkMaxWidth = 480,
+    artworkTimeoutMs = 10000,
   }) {
     this.projectRoot = projectRoot;
     this.streamRoot = path.resolve(projectRoot, "cache", "streams");
+    this.artworkRoot = path.resolve(projectRoot, "cache", "artwork");
     this.tools = resolveMediaTools(projectRoot, { ffmpegPath, ffprobePath });
     this.spawnProcess = spawnProcess;
     this.cacheEnabled = cacheEnabled;
@@ -762,6 +766,9 @@ export class MediaPipeline {
     this.probeTimeoutMs = probeTimeoutMs;
     this.initialBurst = initialBurst;
     this.subtitleTimeoutMs = subtitleTimeoutMs;
+    this.artworkThumbnailMinBytes = artworkThumbnailMinBytes;
+    this.artworkMaxWidth = artworkMaxWidth;
+    this.artworkTimeoutMs = artworkTimeoutMs;
     this.sessions = new Map();
     this.retired = new Set();
     this.probes = new Map();
@@ -774,6 +781,11 @@ export class MediaPipeline {
     this.subtitleBytes = 0;
     this.subtitleGeneration = 0;
     this.probeActive = 0;
+    this.artworkChildren = new Set();
+    this.pendingArtwork = new Map();
+    this.artworkQueue = [];
+    this.artworkActive = 0;
+    this.artworkGeneration = 0;
     this.closed = false;
     // Startup preserves reusable disk cache; orphaned stream files are removed
     // only when the user explicitly runs the cache cleanup action.
@@ -1215,17 +1227,150 @@ export class MediaPipeline {
         .map((session) => this.stop(session.token)),
     );
   }
+  async artworkThumbnail(sourcePath, stat) {
+    if (
+      this.closed ||
+      !this.cacheEnabled() ||
+      !this.tools.ffmpeg ||
+      !stat ||
+      stat.size <= this.artworkThumbnailMinBytes
+    ) {
+      return null;
+    }
+    const key = crypto
+      .createHash("sha256")
+      .update(
+        `${sourcePath}|${stat.size}|${Math.trunc(stat.mtimeMs)}|w${this.artworkMaxWidth}`,
+      )
+      .digest("hex")
+      .slice(0, 24);
+    const target = path.join(this.artworkRoot, `${key}.jpg`);
+    try {
+      const cached = await fsp.stat(target);
+      if (cached.isFile() && cached.size > 0 && cached.size < stat.size) {
+        return {
+          file: target,
+          size: cached.size,
+          contentType: "image/jpeg",
+          etag: `"${key}-t"`,
+        };
+      }
+    } catch {}
+    if (this.pendingArtwork.has(key)) return this.pendingArtwork.get(key);
+    const generation = this.artworkGeneration;
+    const task = new Promise((resolve) => {
+      this.artworkQueue.push({
+        key,
+        target,
+        sourcePath,
+        sourceSize: stat.size,
+        generation,
+        resolve,
+      });
+      this.pumpArtwork();
+    });
+    this.pendingArtwork.set(key, task);
+    try {
+      return await task;
+    } finally {
+      this.pendingArtwork.delete(key);
+    }
+  }
+  pumpArtwork() {
+    while (!this.closed && this.artworkActive < 3 && this.artworkQueue.length) {
+      const task = this.artworkQueue.shift();
+      this.artworkActive++;
+      this.buildArtworkThumbnail(task)
+        .then(task.resolve, () => task.resolve(null))
+        .finally(() => {
+          this.artworkActive--;
+          this.pumpArtwork();
+        });
+    }
+  }
+  async buildArtworkThumbnail({ key, target, sourcePath, sourceSize, generation }) {
+    if (this.closed || generation !== this.artworkGeneration || !this.cacheEnabled()) {
+      return null;
+    }
+    await fsp.mkdir(this.artworkRoot, { recursive: true });
+    const temp = `${target}.${crypto.randomUUID()}.tmp.jpg`;
+    const args = [
+      "-hide_banner",
+      "-nostdin",
+      "-loglevel",
+      "error",
+      "-y",
+      "-i",
+      sourcePath,
+      "-frames:v",
+      "1",
+      "-vf",
+      `scale='min(${this.artworkMaxWidth},iw)':-2:flags=lanczos`,
+      "-q:v",
+      "4",
+      temp,
+    ];
+    try {
+      await new Promise((resolve, reject) => {
+        const child = this.spawnProcess(this.tools.ffmpeg, args, {
+          windowsHide: true,
+          stdio: ["ignore", "ignore", "pipe"],
+        });
+        this.artworkChildren.add(child);
+        let settled = false;
+        const finish = (err) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          this.artworkChildren.delete(child);
+          err ? reject(err) : resolve();
+        };
+        const timer = setTimeout(() => {
+          child.kill("SIGKILL");
+          finish(new Error("缩略图生成超时"));
+        }, this.artworkTimeoutMs);
+        timer.unref();
+        child.once("error", finish);
+        child.once("close", (code) => {
+          code === 0 ? finish(null) : finish(new Error(`ffmpeg exit ${code}`));
+        });
+      });
+      if (this.closed || generation !== this.artworkGeneration || !this.cacheEnabled()) {
+        await fsp.rm(temp, { force: true }).catch(() => {});
+        return null;
+      }
+      const generated = await fsp.stat(temp);
+      if (!generated.isFile() || generated.size <= 0 || generated.size >= sourceSize) {
+        await fsp.rm(temp, { force: true }).catch(() => {});
+        return null;
+      }
+      await fsp.rename(temp, target);
+      return {
+        file: target,
+        size: generated.size,
+        contentType: "image/jpeg",
+        etag: `"${key}-t"`,
+      };
+    } catch {
+      await fsp.rm(temp, { force: true }).catch(() => {});
+      return null;
+    }
+  }
   async clearCache() {
     this.probes.clear();
     this.subtitles.clear();
     this.subtitleBytes = 0;
     this.subtitleGeneration++;
+    this.artworkGeneration++;
+    for (const child of this.artworkChildren) child.kill();
     let deferred = 0;
     for (const session of this.sessions.values()) {
       session.deferred = true;
       deferred++;
     }
     await this.cleanup;
+    await Promise.allSettled([...this.pendingArtwork.values()]);
+    await fsp.rm(this.artworkRoot, { recursive: true, force: true }).catch(() => {});
     await this.removeOrphans();
     return { deferred };
   }
@@ -1234,13 +1379,16 @@ export class MediaPipeline {
     clearInterval(this.timer);
     for (const task of this.probeQueue.splice(0))
       task.reject(failure(503, "媒体服务正在关闭"));
+    for (const task of this.artworkQueue.splice(0)) task.resolve(null);
     for (const child of this.probeChildren) child.kill();
     for (const child of this.subtitleChildren) child.kill();
+    for (const child of this.artworkChildren) child.kill();
     await Promise.all(
       [...this.sessions.keys()].map((token) => this.stop(token)),
     );
     await Promise.allSettled([...this.pendingProbes.values()]);
     await Promise.allSettled([...this.pendingSubtitles.values()]);
+    await Promise.allSettled([...this.pendingArtwork.values()]);
     this.subtitles.clear();
     this.subtitleBytes = 0;
     await this.cleanup;
