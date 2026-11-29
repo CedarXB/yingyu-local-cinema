@@ -10,6 +10,13 @@ import {
   qualityVideoMode,
   sourceBufferSettings,
 } from "../public/playback-utils.js";
+import {
+  isIOSDevice,
+  isMobileThirdPartyBrowser,
+  isMobileUi,
+  mobilePlayerMarkup,
+  mobileShellMarkup,
+} from "../public/device-ui.js";
 
 const ranges = (...entries) => ({
   length: entries.length,
@@ -106,7 +113,7 @@ function playbackHarness({
     mode: "direct",
     duration: 600,
     recommendedVideoMode: "copy",
-    qualityOptions: ["720p", "480p", "320p"].map((id) => ({
+    qualityOptions: ["1080p", "720p", "480p", "320p"].map((id) => ({
       id,
       available: true,
     })),
@@ -354,16 +361,16 @@ test("a smaller queue item falls back only to an available lower tier without ch
 
 test("missing quality metadata and unknown tiers cannot enable an upscale", () => {
   const options = mediaQualityOptions([
-    { id: "1080p", available: true },
+    { id: "2160p", available: true },
     { id: "720p", available: "true" },
   ]);
   assert.deepEqual(
     options.map((value) => value.id),
-    ["original", "720p", "480p", "320p"],
+    ["original", "1080p", "720p", "480p", "320p"],
   );
   assert.deepEqual(
     options.map((value) => value.available),
-    [true, false, false, false],
+    [true, false, false, false, false],
   );
   assert.equal(effectiveQuality("720p", undefined), "original");
   assert.equal(
@@ -373,7 +380,7 @@ test("missing quality metadata and unknown tiers cannot enable an upscale", () =
 });
 
 test("every reduced quality forces HLS and H.264 even for directly playable source files", () => {
-  for (const quality of ["720p", "480p", "320p"]) {
+  for (const quality of ["1080p", "720p", "480p", "320p"]) {
     assert.equal(qualityPlaybackMode({ mode: "direct" }, quality), "hls");
     assert.equal(qualityVideoMode(quality, "copy"), "h264");
   }
@@ -462,4 +469,226 @@ test("fullscreen mouse wheel adjusts volume regardless of current focus and igno
   assert.equal(h.video.volume, 0.05);
   assert.equal(h.video.muted, false);
   assert.equal($("#volume").value, "0.05");
+});
+
+test("toggleFullscreen falls back to pseudo-fullscreen when native fullscreen is unavailable or rejected", async () => {
+  const source = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const classes = new Set();
+  const rootClasses = new Set();
+  const bodyClasses = new Set();
+  const classApi = (set) => ({
+    contains: (name) => set.has(name),
+    add: (name) => set.add(name),
+    remove: (name) => set.delete(name),
+    toggle: (name, force) => (force === undefined ? (set.has(name) ? (set.delete(name), false) : (set.add(name), true)) : force ? (set.add(name), true) : (set.delete(name), false)),
+  });
+  let resized = 0;
+  const container = {
+    dataset: {},
+    classList: classApi(classes),
+    matches: (sel) => sel === ".player-primary",
+    getBoundingClientRect: () => ({ x: 0, y: 0, width: 390, height: 844 }),
+    requestFullscreen: async () => { throw new Error("not supported"); },
+  };
+  const button = { setAttribute() {}, innerHTML: "" };
+  const context = {
+    player: { item: { id: "m1" } },
+    navigator: { userActivation: { isActive: true } },
+    window: {
+      innerWidth: 390, innerHeight: 844, screen: { width: 390, height: 844 }, devicePixelRatio: 3,
+      addEventListener() {},
+      dispatchEvent() { resized++; },
+    },
+    Event: class { constructor(type) { this.type = type; } },
+    document: {
+      fullscreenElement: null,
+      webkitFullscreenElement: null,
+      fullscreenEnabled: false,
+      activeElement: null,
+      documentElement: { classList: classApi(rootClasses) },
+      body: { classList: classApi(bodyClasses) },
+      addEventListener() {},
+    },
+    overlay: { childElementCount: 0 },
+    icon: (name) => `<${name}>`,
+    $: (sel) => sel === ".player-primary" ? container : sel === '.controls-row [data-action="fullscreen"]' ? button : null,
+    clearTimeout() {},
+    setTimeout: () => 1,
+    clearInterval() {},
+    setInterval: () => 1,
+  };
+  vm.createContext(context);
+  vm.runInContext(
+    source.slice(
+      source.indexOf("function getNativeFullscreenElement("),
+      source.indexOf("function isPlayerShortcutKey("),
+    ),
+    context,
+  );
+  vm.runInContext(
+    source.slice(
+      source.indexOf("function handleFullscreenWheel("),
+      source.indexOf('document.addEventListener("pointermove"'),
+    ),
+    context,
+  );
+  await context.toggleFullscreen();
+  assert.equal(classes.has("pseudo-fullscreen"), true);
+  assert.equal(rootClasses.has("has-pseudo-fullscreen"), true);
+  assert.equal(context.isFullscreenPlayer(), true);
+  assert.equal(JSON.parse(container.dataset.fullscreenBounds).mode, "pseudo");
+  assert.equal(resized, 1);
+
+  await context.toggleFullscreen();
+  assert.equal(classes.has("pseudo-fullscreen"), false);
+  assert.equal(rootClasses.has("has-pseudo-fullscreen"), false);
+  assert.equal(context.isFullscreenPlayer(), false);
+  assert.equal(resized, 2);
+});
+
+test("device-ui isolates mobile browsers across portrait/landscape and keeps desktop untouched", () => {
+  assert.equal(isMobileUi({ ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0", width: 1440, height: 900 }), false);
+  assert.equal(isMobileUi({ ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0", width: 700, height: 800 }), false);
+  assert.equal(isMobileUi({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1", width: 844, height: 390 }), true);
+  assert.equal(isMobileUi({ ua: "Mozilla/5.0 (Linux; Android 10) UCBrowser/15.0 Mobile", width: 390, height: 844 }), true);
+  assert.equal(isMobileUi({ ua: "Mozilla/5.0 (Linux; Android 10) Quark/10.16 Mobile", width: 390, height: 844 }), true);
+  assert.equal(isMobileUi({ ua: "Mozilla/5.0 (Windows NT 10.0)", search: "?ui=mobile", width: 1280, height: 720 }), true);
+  assert.equal(isMobileUi({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", search: "?ui=desktop" }), false);
+  assert.equal(isMobileThirdPartyBrowser("Mozilla/5.0 UCBrowser/15.0"), true);
+  assert.equal(isMobileThirdPartyBrowser("Mozilla/5.0 Quark/6.13"), true);
+  assert.equal(isMobileThirdPartyBrowser("Mozilla/5.0 (iPhone) Version/18.0 Safari/604.1"), false);
+
+  const shell = mobileShellMarkup({
+    view: "library",
+    query: "",
+    brandHtml: "<a>映屿</a>",
+    iconFn: (n) => `[${n}]`,
+    iconButtonFn: (n, _l, a) => `<button data-action="${a}">${n}</button>`,
+    esc: String,
+  });
+  assert.match(shell, /class="m-bottom-nav"/);
+  assert.match(shell, /id="library-main"/);
+  assert.match(shell, /id="nav-count"/);
+
+  const mPlayer = mobilePlayerMarkup({
+    item: { id: "m1", title: "钢铁侠", extension: "mp4", size: 1024 },
+    dirLabel: "钢铁侠",
+    queueCount: 3,
+    speeds: [1, 1.5],
+    speedLabel: (s) => `${s}x`,
+    brandHtml: "<a>映屿</a>",
+    iconButtonFn: (n, _l, a) => `<button data-action="${a}">${n}</button>`,
+    iconFn: (n) => `[${n}]`,
+    esc: String,
+    formatSize: String,
+    loadingMarkup: "spinner",
+  });
+  assert.match(mPlayer, /id="video"/);
+  assert.match(mPlayer, /x5-video-player-type="h5-page"/);
+  assert.match(mPlayer, /t7-video-player-type="inline"/);
+  assert.doesNotMatch(mPlayer, /id="volume"/);
+});
+
+test("toggleFullscreen always triggers iOS native webkitEnterFullscreen when available", async () => {
+  const source = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  let entered = 0;
+  const video = {
+    readyState: 2,
+    webkitDisplayingFullscreen: false,
+    webkitEnterFullscreen() {
+      entered++;
+    },
+  };
+  const container = {
+    dataset: {},
+    classList: { contains: () => false, toggle() {} },
+    getBoundingClientRect: () => ({ x: 0, y: 0, width: 390, height: 844 }),
+  };
+  const button = { setAttribute() {}, innerHTML: "" };
+  const context = {
+    player: { item: { id: "m1" }, mode: "direct", originalUnavailable: false },
+    isIOSDevice: () => true,
+    navigator: { userActivation: { isActive: true } },
+    window: { innerWidth: 390, innerHeight: 844, screen: { width: 390, height: 844 }, devicePixelRatio: 3, addEventListener() {} },
+    document: { fullscreenElement: null, webkitFullscreenElement: null, fullscreenEnabled: false, activeElement: null, addEventListener() {} },
+    overlay: { childElementCount: 0 },
+    icon: (name) => `<${name}>`,
+    $: (sel) => sel === "#video" ? video : sel === ".player-primary" ? container : sel === '.controls-row [data-action="fullscreen"]' ? button : null,
+    clearTimeout() {},
+    setTimeout: () => 1,
+    clearInterval() {},
+    setInterval: () => 1,
+  };
+  vm.createContext(context);
+  vm.runInContext(
+    source.slice(
+      source.indexOf("function getNativeFullscreenElement("),
+      source.indexOf("function isPlayerShortcutKey("),
+    ),
+    context,
+  );
+  vm.runInContext(
+    source.slice(
+      source.indexOf("function handleFullscreenWheel("),
+      source.indexOf('document.addEventListener("pointermove"'),
+    ),
+    context,
+  );
+  await context.toggleFullscreen();
+  assert.equal(entered, 1);
+  assert.equal(isIOSDevice({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" }), true);
+});
+
+test("changing playback speed in active HLS updates playbackRate immediately without restarting stream", async () => {
+  const h = playbackHarness({ paused: false });
+  await h.context.startCompatiblePlayback(10);
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.context.player.streamRate, 1.5);
+
+  // Verify speed-button handler source does not call startCompatiblePlayback eagerly.
+  const source = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const speedBlock = source.slice(
+    source.indexOf('$$("[data-speed]").forEach'),
+    source.indexOf("function getNativeFullscreenElement("),
+  );
+  assert.doesNotMatch(speedBlock, /startCompatiblePlayback/);
+  assert.doesNotMatch(speedBlock, /player\.expired\s*=\s*true/);
+});
+
+test("mobile links open in current tab while desktop keeps new-tab attributes", () => {
+  const source = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const mobileCtx = { isMobileUi: () => true };
+  vm.createContext(mobileCtx);
+  vm.runInContext(
+    source.slice(source.indexOf("function linkTabAttributes("), source.indexOf("function renderSpotlight(")),
+    mobileCtx,
+  );
+  assert.equal(mobileCtx.linkTabAttributes(), "");
+
+  const desktopCtx = { isMobileUi: () => false };
+  vm.createContext(desktopCtx);
+  vm.runInContext(
+    source.slice(source.indexOf("function linkTabAttributes("), source.indexOf("function renderSpotlight(")),
+    desktopCtx,
+  );
+  assert.match(desktopCtx.linkTabAttributes(), /target="_blank"/);
+});
+
+test("stale video error during HLS quality switch does not surface playback failure overlay", async () => {
+  const h = playbackHarness({ deferred: true });
+  let shownErrors = 0;
+  h.context.reportPlaybackDiag = () => {
+    shownErrors++;
+  };
+  h.context.playerMessage = () => {
+    shownErrors++;
+  };
+  const switching = h.context.startCompatiblePlayback(10, "h264", true);
+  h.video.error = { code: 3, message: "Media failed to decode" };
+  h.video.emit("error");
+  assert.equal(shownErrors, 0);
+  h.video.error = null;
+  await nextTurn();
+  h.pending.shift()();
+  await switching;
 });

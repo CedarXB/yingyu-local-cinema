@@ -8,7 +8,7 @@
     "start": "node server/index.mjs",
     "dev": "node --watch server/index.mjs",
     "test": "node --test --experimental-test-isolation=none server/server.test.mjs server/media-pipeline.test.mjs server/playback-utils.test.mjs server/pgs-subtitles.test.mjs",
-    "check": "node --check public/app.js && node --check public/playback-utils.js && node --check public/pgs-subtitles.js && node --check public/text-subtitles.js && node --check public/playback-diagnostics.js && node --check server/index.mjs && node --check server/media-pipeline.mjs && node --check server/library-display.mjs && node --check server/discovery.mjs && node --check server/instance-utils.mjs && node --check server/launch.mjs && node --check server/stop.mjs",
+    "check": "node --check public/app.js && node --check public/device-ui.js && node --check public/playback-utils.js && node --check public/pgs-subtitles.js && node --check public/text-subtitles.js && node --check public/playback-diagnostics.js && node --check server/index.mjs && node --check server/media-pipeline.mjs && node --check server/library-display.mjs && node --check server/discovery.mjs && node --check server/instance-utils.mjs && node --check server/launch.mjs && node --check server/stop.mjs",
     "format": "prettier --write public/*.js public/styles.css public/index.html server/*.mjs"
   },
   "engines": {

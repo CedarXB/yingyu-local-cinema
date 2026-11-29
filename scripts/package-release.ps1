@@ -20,8 +20,8 @@ New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
 # Only runtime files and required third-party notices are distributed.
 $inputs = @(
-    'public/index.html', 'public/app.js', 'public/playback-utils.js', 'public/pgs-subtitles.js',
-    'public/text-subtitles.js', 'public/playback-diagnostics.js', 'public/styles.css',
+    'public/index.html', 'public/app.js', 'public/device-ui.js', 'public/playback-utils.js', 'public/pgs-subtitles.js',
+    'public/text-subtitles.js', 'public/playback-diagnostics.js', 'public/styles.css', 'public/mobile.css',
     'public/assets/cinema-hero.webp', 'public/assets/favicon.svg',
     'public/vendor/hls.min.js', 'public/vendor/qrcode.mjs', 'public/vendor/HLS-LICENSE.txt', 'public/vendor/NOTICE.md',
     'server/index.mjs', 'server/media-pipeline.mjs', 'server/library-display.mjs', 'server/discovery.mjs', 'server/instance-utils.mjs', 'server/launch.mjs', 'server/stop.mjs',

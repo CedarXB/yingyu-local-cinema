@@ -10,6 +10,7 @@ import {
   summarizeProbe,
   buildFFmpegArguments,
   runProbe,
+  findKeyframeBefore,
   runSubtitle,
   shiftWebVTT,
   QUALITY_PROFILES,
@@ -673,6 +674,7 @@ test("mobile profiles preserve aspect ratios, even pixels, portrait orientation 
     assert.ok(profile.width <= width && profile.height <= height);
   }
   const low = qualityOptions(source(640, 360));
+  assert.equal(low.find((option) => option.id === "1080p").available, false);
   assert.equal(low.find((option) => option.id === "720p").available, false);
   assert.equal(low.find((option) => option.id === "480p").available, false);
   assert.equal(low.find((option) => option.id === "320p").available, true);
@@ -747,9 +749,9 @@ test("quality selection cannot bypass transcode, carries seek/audio/rate and lea
   const description = await pipeline.describe(media);
   assert.deepEqual(
     description.qualityOptions.map((option) => option.id),
-    ["original", "720p", "480p", "320p"],
+    ["original", "1080p", "720p", "480p", "320p"],
   );
-  for (const invalid of ["1080p", "__proto__", null, 1, ["720p"], {}])
+  for (const invalid of ["2160p", "__proto__", null, 1, ["720p"], {}])
     await assert.rejects(pipeline.create(media, { quality: invalid }), {
       status: 400,
     });
@@ -798,4 +800,66 @@ test("quality selection cannot bypass transcode, carries seek/audio/rate and lea
     await pipeline.stop(session.sessionId);
   }
   assert.equal(await fs.readFile(media.actual, "utf8"), "original video");
+});
+
+test("copy-mode seeks without sourceTimeline preserve A/V sync via noaccurate_seek and keyframe offset", async () => {
+  const probe = summarizeProbe(rawProbe(), "mkv");
+  const args = buildFFmpegArguments({
+    source: "movie.mkv",
+    outputDirectory: "out",
+    probe,
+    start: 987,
+    videoMode: "copy",
+    rate: 1,
+    sourceTimeline: false,
+  });
+  assert.ok(args.includes("-noaccurate_seek"));
+  assert.ok(args.indexOf("-noaccurate_seek") < args.indexOf("-ss"));
+  assert.equal(args.includes("-copyts"), false);
+
+  const transcodeArgs = buildFFmpegArguments({
+    source: "movie.mkv",
+    outputDirectory: "out",
+    probe,
+    start: 987,
+    videoMode: "h264",
+    rate: 1,
+    sourceTimeline: false,
+  });
+  assert.equal(transcodeArgs.includes("-noaccurate_seek"), false);
+
+  const keyframe = await findKeyframeBefore("ffprobe", "movie.mkv", 0, 987, {
+    spawnProcess: () => {
+      const child = fakeChild();
+      setImmediate(() => {
+        child.stdout.emit(
+          "data",
+          Buffer.from(
+            JSON.stringify({
+              packets: [
+                { pts_time: "969.719000", flags: "K__" },
+                { pts_time: "980.146000", dts_time: "980.104000", flags: "K__" },
+                { pts_time: "990.573000", dts_time: "990.531000", flags: "K__" },
+              ],
+            }),
+          ),
+        );
+        child.emit("close", 0);
+      });
+      return child;
+    },
+  });
+  assert.equal(keyframe, 980.104);
+
+  const empty = await findKeyframeBefore("ffprobe", "movie.mkv", 0, 987, {
+    spawnProcess: () => {
+      const child = fakeChild();
+      setImmediate(() => {
+        child.stdout.emit("data", Buffer.from(JSON.stringify({ format: {} })));
+        child.emit("close", 0);
+      });
+      return child;
+    },
+  });
+  assert.equal(empty, null);
 });

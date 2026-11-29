@@ -647,3 +647,20 @@ test('preserves watch progress when folders or files are renamed without modifyi
   const eps=await fetch(origin+'/api/library?grouped=true&directory='+encodeURIComponent('剧集/第一季')).then(r => r.json());
   assert.equal(eps.items[0].progress?.position,99);
 });
+
+test('serves media with optional extension hint and allows mobile video hooks in CSP', async t => {
+  const {media,call,origin}=await fixture(t,'127.0.0.1');
+  await fs.writeFile(path.join(media,'clip.mp4'),'0123456789');
+  await call('/api/settings',{mediaRoot:media});
+
+  const lib=await fetch(origin+'/api/library?recursive=true').then(r => r.json());
+  const item=lib.items.find(entry => entry.name==='clip.mp4');
+  const hinted=await fetch(`${origin}/media/${item.id}.mp4`,{headers:{Range:'bytes=2-5'}});
+  assert.equal(hinted.status,206);
+  assert.equal(await hinted.text(),'2345');
+
+  const doc=await fetch(`${origin}/watch?id=${item.id}`);
+  assert.equal(doc.status,200);
+  const csp=doc.headers.get('content-security-policy');
+  assert.match(csp,/script-src 'self' 'unsafe-eval'/);
+});

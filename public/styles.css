@@ -1773,6 +1773,12 @@ input:focus-visible {
   object-fit: contain;
   display: block;
 }
+.video-stage video::-webkit-media-controls,
+.video-stage video::-webkit-media-controls-enclosure,
+.video-stage video::-webkit-media-controls-panel {
+  display: none !important;
+  -webkit-appearance: none;
+}
 .video-stage video::cue {
   background-color: transparent;
   text-shadow:
@@ -1950,13 +1956,16 @@ input:focus-visible {
   height: 10px;
 }
 .speed-wrapper,
+.quality-wrapper,
 .subtitle-wrapper {
   position: relative;
 }
+.quality-wrapper[hidden],
 .subtitle-wrapper[hidden] {
   display: none;
 }
 .speed-button,
+.quality-button,
 .subtitle-button {
   min-width: 54px;
   height: 32px;
@@ -1971,12 +1980,14 @@ input:focus-visible {
   transition: background 0.18s, color 0.18s, border-color 0.18s;
 }
 .speed-button:hover,
+.quality-button:hover,
 .subtitle-button:hover {
   background: rgba(94, 245, 204, 0.12);
   border-color: rgba(94, 245, 204, 0.4);
   color: #ffffff;
 }
 .speed-menu,
+.quality-menu,
 .subtitle-menu {
   position: absolute;
   right: 0;
@@ -1995,6 +2006,7 @@ input:focus-visible {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
 }
+.quality-menu,
 .subtitle-menu {
   min-width: 132px;
   display: flex;
@@ -2002,6 +2014,7 @@ input:focus-visible {
   padding: 8px;
 }
 .speed-menu button,
+.quality-menu button,
 .subtitle-menu button {
   padding: 8px 10px;
   border-radius: 7px;
@@ -2009,22 +2022,26 @@ input:focus-visible {
   color: #adc3d4;
   text-align: center;
 }
+.quality-menu button,
 .subtitle-menu button {
   text-align: left;
   white-space: nowrap;
 }
 .speed-menu button:hover,
+.quality-menu button:hover,
 .subtitle-menu button:hover {
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
 }
 .speed-menu button.selected,
+.quality-menu button.selected,
 .subtitle-menu button.selected {
   background: var(--accent-grad);
   color: #0e2426;
   font-weight: 600;
 }
 .speed-menu[hidden],
+.quality-menu[hidden],
 .subtitle-menu[hidden] {
   display: none;
 }
@@ -2195,18 +2212,23 @@ input:focus-visible {
 .queue-hidden .queue {
   display: none;
 }
-.video-stage:fullscreen {
+.video-stage:is(:fullscreen, :-webkit-full-screen) {
   border-radius: 0;
   border: 0;
   width: 100vw;
   height: 100vh;
   aspect-ratio: auto;
 }
-.video-stage:fullscreen video {
+.video-stage:is(:fullscreen, :-webkit-full-screen) video {
   height: 100%;
   width: 100%;
 }
-.player-primary:fullscreen {
+html.has-pseudo-fullscreen,
+body.has-pseudo-fullscreen {
+  overflow: hidden !important;
+  height: 100%;
+}
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) {
   position: relative;
   display: block;
   width: 100%;
@@ -2215,25 +2237,33 @@ input:focus-visible {
   padding: 0;
   overflow: hidden;
 }
-.player-primary:fullscreen .video-stage {
+.player-primary.pseudo-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 9999;
+}
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .video-stage {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  max-height: none;
   border-radius: 0;
   background: #000;
   border: 0;
   aspect-ratio: auto;
   min-height: 0;
 }
-.player-primary:fullscreen .player-info,
-.player-primary:fullscreen .keyboard-help {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .player-info,
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .keyboard-help {
   display: none;
 }
 .fullscreen-clock {
   display: none;
 }
-.player-primary:fullscreen .fullscreen-clock {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .fullscreen-clock {
   display: block;
   position: absolute;
   top: max(22px, env(safe-area-inset-top));
@@ -2254,7 +2284,7 @@ input:focus-visible {
   pointer-events: none;
   transition: opacity 0.2s;
 }
-.player-primary:fullscreen .player-controls {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .player-controls {
   position: absolute;
   z-index: 5;
   left: 0;
@@ -2267,99 +2297,99 @@ input:focus-visible {
   margin: 0;
   transition: opacity .2s;
 }
-.player-primary:fullscreen .range {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .range {
   height: 6px;
   margin: 10px 0 18px;
 }
-.player-primary:fullscreen .range::-webkit-slider-thumb {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .range::-webkit-slider-thumb {
   width: 16px;
   height: 16px;
   box-shadow: 0 0 0 5px rgba(181, 235, 206, 0.16);
 }
-.player-primary:fullscreen .range::-moz-range-thumb {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .range::-moz-range-thumb {
   width: 16px;
   height: 16px;
 }
-.player-primary:fullscreen #seek {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) #seek {
   height: 10px;
   border-radius: 999px;
   margin: 12px 0 22px;
 }
-.player-primary:fullscreen #seek::-webkit-slider-thumb {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) #seek::-webkit-slider-thumb {
   width: 24px;
   height: 24px;
   box-shadow: 0 0 0 6px rgba(181, 235, 206, 0.2), 0 2px 8px rgba(0, 0, 0, 0.45);
   transition: transform 0.15s, box-shadow 0.15s;
 }
-.player-primary:fullscreen #seek:hover::-webkit-slider-thumb {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) #seek:hover::-webkit-slider-thumb {
   transform: scale(1.12);
   box-shadow: 0 0 0 8px rgba(181, 235, 206, 0.26), 0 2px 10px rgba(0, 0, 0, 0.55);
 }
-.player-primary:fullscreen #seek::-moz-range-thumb {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) #seek::-moz-range-thumb {
   width: 24px;
   height: 24px;
 }
-.player-primary:fullscreen .controls-row {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 58px;
 }
-.player-primary:fullscreen .controls-row .icon-button {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row .icon-button {
   width: 54px;
   height: 54px;
   border-radius: 14px;
   color: #dbe8df;
   transition: background 0.18s, color 0.18s, transform 0.18s;
 }
-.player-primary:fullscreen .controls-row .icon-button .icon {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row .icon-button .icon {
   width: 28px;
   height: 28px;
   stroke-width: 1.75;
 }
-.player-primary:fullscreen .controls-row .icon-button:hover {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row .icon-button:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
   transform: scale(1.05);
 }
-.player-primary:fullscreen .controls-row [data-action="play"] {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row [data-action="play"] {
   background: rgba(181, 235, 206, 0.14);
   color: #eef7f0;
 }
-.player-primary:fullscreen .controls-row [data-action="play"]:hover {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row [data-action="play"]:hover {
   background: rgba(181, 235, 206, 0.24);
   color: #ffffff;
 }
-.player-primary:fullscreen .controls-row [data-action="queue"] {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row [data-action="queue"] {
   display: none;
 }
-.player-primary:fullscreen .time-display {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .time-display {
   font-size: 16px;
   letter-spacing: 0.04em;
   color: #b7c9bd;
   margin-left: 12px;
 }
-.player-primary:fullscreen .time-display strong {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .time-display strong {
   color: #f3f8f4;
   font-weight: 550;
 }
-.player-primary:fullscreen .volume-range {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .volume-range {
   display: block;
   width: 96px;
   height: 6px;
   border-radius: 999px;
   margin: 0 10px 0 -6px;
 }
-.player-primary:fullscreen .volume-range::-webkit-slider-thumb {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .volume-range::-webkit-slider-thumb {
   width: 16px;
   height: 16px;
 }
-.player-primary:fullscreen .volume-range::-moz-range-thumb {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .volume-range::-moz-range-thumb {
   width: 16px;
   height: 16px;
 }
-.player-primary:fullscreen .speed-button,
-.player-primary:fullscreen .subtitle-button {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .speed-button,
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .subtitle-button {
   min-width: 68px;
   height: 50px;
   padding: 0 14px;
@@ -2369,30 +2399,30 @@ input:focus-visible {
   color: #e4efe7;
   transition: background 0.18s, color 0.18s;
 }
-.player-primary:fullscreen .speed-button:hover,
-.player-primary:fullscreen .subtitle-button:hover {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .speed-button:hover,
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .subtitle-button:hover {
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
 }
-.player-primary:fullscreen .speed-menu,
-.player-primary:fullscreen .subtitle-menu {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .speed-menu,
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .subtitle-menu {
   bottom: 66px;
 }
-.player-primary:fullscreen.controls-hidden {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen).controls-hidden {
   cursor: none;
 }
-.player-primary:fullscreen.controls-hidden .player-controls {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen).controls-hidden .player-controls {
   opacity: 0;
   pointer-events: none;
 }
-.player-primary:fullscreen.controls-hidden .fullscreen-clock {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen).controls-hidden .fullscreen-clock {
   opacity: 0;
 }
-.player-primary:fullscreen .player-controls:focus-within {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .player-controls:focus-within {
   opacity: 1;
   pointer-events: auto;
 }
-.player-primary:fullscreen:has(.player-controls:focus-within) .fullscreen-clock {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen):has(.player-controls:focus-within) .fullscreen-clock {
   opacity: 1;
 }
 .loading-skeleton {
@@ -3008,37 +3038,37 @@ input:focus-visible {
     max-width: calc(100% - 20px);
   }
 }
-.player-primary:fullscreen .controls-spacer {
+.player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-spacer {
   display: block;
 }
 @media (max-width: 680px) {
-  .player-primary:fullscreen .player-controls {
+  .player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .player-controls {
     padding: 40px 14px max(14px, env(safe-area-inset-bottom));
   }
-  .player-primary:fullscreen .controls-row {
+  .player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row {
     flex-wrap: wrap;
     gap: 6px;
   }
-  .player-primary:fullscreen .controls-row .icon-button {
+  .player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row .icon-button {
     width: 46px;
     height: 46px;
   }
-  .player-primary:fullscreen .controls-row .icon-button .icon {
+  .player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-row .icon-button .icon {
     width: 24px;
     height: 24px;
   }
-  .player-primary:fullscreen .volume-range {
+  .player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .volume-range {
     display: none;
   }
-  .player-primary:fullscreen .time-display {
+  .player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .time-display {
     font-size: 13px;
     margin-left: auto;
   }
-  .player-primary:fullscreen .controls-spacer {
+  .player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .controls-spacer {
     display: none;
   }
-  .player-primary:fullscreen .speed-button,
-  .player-primary:fullscreen .subtitle-button {
+  .player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .speed-button,
+  .player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .subtitle-button {
     height: 44px;
     font-size: 14px;
   }

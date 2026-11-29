@@ -22,6 +22,12 @@ export const QUALITY_PRESETS = Object.freeze([
     description: "原画优先",
   }),
   Object.freeze({
+    id: "1080p",
+    label: "1080p",
+    height: 1080,
+    description: "超清 · 流畅高画质",
+  }),
+  Object.freeze({
     id: "720p",
     label: "720p",
     height: 720,

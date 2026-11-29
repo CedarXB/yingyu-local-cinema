@@ -106,7 +106,7 @@ try {
 const {createApplication} = await import(pathToFileURL(path.join(root, 'server/index.mjs')));
 let app, shutdown;
 const shutdownDone = new Promise(resolve => {shutdown = resolve;});
-const checks = {manifestFiles: manifest.files.length, exactFileInventory: true, noPrivateRuntimeData: true, minimalRuntimeFiles: true, batchEntry: entryChecks, bundledNode: process.version, regressionTests: '57/57 passed; syntax checks passed', tvRelease: 'Unchanged: Yingyu-TV-1.0.0.apk (built 2026-11-03)', httpAndOfflineAssets: true};
+const checks = {manifestFiles: manifest.files.length, exactFileInventory: true, noPrivateRuntimeData: true, minimalRuntimeFiles: true, batchEntry: entryChecks, bundledNode: process.version, regressionTests: '69/69 passed; syntax checks passed', tvRelease: 'Unchanged: Yingyu-TV-1.0.0.apk (built 2026-11-03)', httpAndOfflineAssets: true};
 try {
   app = await createApplication({projectRoot: root, host: '127.0.0.1', defaultPort: 19527, discovery: false, onShutdown: async () => {await app.close(); shutdown();}});
   const base = 'http://127.0.0.1:19527';
@@ -117,7 +117,7 @@ try {
     return body;
   };
   assert.equal((await api('/api/health')).service, 'local-cinema');
-  for (const route of ['/', '/app.js', '/playback-utils.js', '/pgs-subtitles.js', '/text-subtitles.js', '/playback-diagnostics.js', '/styles.css', '/vendor/hls.min.js', '/vendor/qrcode.mjs', '/assets/cinema-hero.webp', '/assets/favicon.svg']) {
+  for (const route of ['/', '/app.js', '/device-ui.js', '/playback-utils.js', '/pgs-subtitles.js', '/text-subtitles.js', '/playback-diagnostics.js', '/styles.css', '/mobile.css', '/vendor/hls.min.js', '/vendor/qrcode.mjs', '/assets/cinema-hero.webp', '/assets/favicon.svg']) {
     const response = await fetch(base + route);
     assert.equal(response.status, 200, route);
     assert.ok((await response.arrayBuffer()).byteLength > 0);

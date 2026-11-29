@@ -482,7 +482,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
           console.log('[hls-get]', req.method, match[2], range ? 206 : 200, req.headers.range || 'full', req.headers['user-agent'] || '');
         }
         if (req.method === 'HEAD' || !resource.size) { res.end(); release(); return; }
-        const stream = resource.handle.createReadStream({...(range || {}),autoClose:false}); stream.on('error',()=>{ release(); res.destroy(); }); res.once('close',()=>stream.destroy()); stream.pipe(res); return;
+        const stream = resource.handle.createReadStream({...(range || {}),highWaterMark:256*1024,autoClose:false}); stream.on('error',()=>{ release(); res.destroy(); }); res.once('close',()=>stream.destroy()); stream.pipe(res); return;
       }
       if (route === '/api/settings' && req.method === 'POST') { const input = await bodyJSON(req); return json(res,200,await serial(() => applySettings(input,req))); }
       if (route === '/api/cache/clear' && req.method === 'POST') return json(res,200,await serial(() => clearCache({pruneArtwork:true})));
@@ -552,7 +552,9 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
         return json(res,200,{saved:settings.cacheEnabled});
       }
       if (route.startsWith('/media/') && ['GET','HEAD'].includes(req.method)) {
-        const {item,actual,stat} = await safeMedia(route.slice(7));
+        const rawId = route.slice(7);
+        const mediaId = /^[a-f0-9]+\.[a-z0-9]+$/i.test(rawId) ? rawId.slice(0, rawId.indexOf('.')) : rawId;
+        const {item,actual,stat} = await safeMedia(mediaId);
         let range; try { range = parseRange(req.headers.range,stat.size); } catch (error) { return json(res,416,{error:error.message},{'Content-Range':`bytes */${stat.size}`,'Accept-Ranges':'bytes'}); }
         const headers = {'Content-Type':VIDEO_TYPES.get(item.extension),'Accept-Ranges':'bytes','Cache-Control':'private, no-cache','Content-Length':range ? range.end-range.start+1 : stat.size};
         if (range) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${stat.size}`;
@@ -561,7 +563,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
           console.log('[media-get]', req.method, item.extension, range ? 206 : 200, req.headers.range || 'full', req.headers['user-agent'] || '');
         }
         if (req.method === 'HEAD' || !stat.size) return res.end();
-        const stream = fs.createReadStream(actual,range || {}); stream.on('error',()=>res.destroy()); res.on('close',()=>stream.destroy()); stream.pipe(res); return;
+        const stream = fs.createReadStream(actual,{...(range || {}),highWaterMark:256*1024}); stream.on('error',()=>res.destroy()); res.on('close',()=>stream.destroy()); stream.pipe(res); return;
       }
       throw httpError(404,'接口不存在');
     }
@@ -571,7 +573,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     const relative = ['/', '/play', '/player', '/watch'].includes(decoded) ? 'index.html' : decoded.replace(/^\/+/, '');
     const file = path.resolve(publicDir,relative); if (!within(publicDir,file)) throw httpError(403,'路径无效');
     let actual, stat; try { actual = await fsp.realpath(file); if (!within(publicDir,actual)) throw new Error(); stat = await fsp.stat(actual); if (!stat.isFile()) throw new Error(); } catch { throw httpError(404,'页面或资源不存在'); }
-    res.writeHead(200,{'Content-Type':STATIC_TYPES[path.extname(actual)] || 'application/octet-stream','Content-Length':stat.size,'Cache-Control':'no-cache','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"});
+    res.writeHead(200,{'Content-Type':STATIC_TYPES[path.extname(actual)] || 'application/octet-stream','Content-Length':stat.size,'Cache-Control':'no-cache','Content-Security-Policy':"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"});
     if (req.method === 'HEAD') return res.end(); const stream = fs.createReadStream(actual); stream.on('error',()=>res.destroy()); res.on('close',()=>stream.destroy()); stream.pipe(res);
   }
 

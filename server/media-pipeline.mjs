@@ -55,6 +55,14 @@ const TEXT_SUBTITLES = new Set([
   "text",
 ]);
 export const QUALITY_PROFILES = Object.freeze({
+  "1080p": Object.freeze({
+    label: "1080P · 超清",
+    longEdge: 1920,
+    shortEdge: 1080,
+    maxVideoBitrate: 6000000,
+    audioBitrate: 192000,
+    crf: 22,
+  }),
   "720p": Object.freeze({
     label: "720P · 高清",
     longEdge: 1280,
@@ -392,12 +400,16 @@ export function buildFFmpegArguments({
     "-nostdin",
     "-y",
     "-threads",
-    subtitleIndex !== null ? "0" : "2",
+    videoMode === "copy" && subtitleIndex === null ? "2" : "0",
     "-readrate",
     String(rate),
   ];
   // Keep the keyframe preroll in both tracks, with source-relative timestamps.
   if (sourceTimeline) args.push("-copyts", "-start_at_zero", "-noaccurate_seek");
+  // When copying video on a seek without sourceTimeline (e.g., Safari native HLS),
+  // default accurate seek drops audio before the requested timestamp while still
+  // keeping copied video back to the prior keyframe, creating multi-second A/V gaps.
+  else if (start > 0 && videoMode === "copy") args.push("-noaccurate_seek");
   if (initialBurst) args.push("-readrate_initial_burst", "36");
   // Some MP4 muxers write hundreds of seconds of negative video DTS despite
   // valid presentation timestamps. Keeping those DTS defeats readrate pacing
@@ -438,7 +450,7 @@ export function buildFFmpegArguments({
       "-crf",
       String(QUALITY_PROFILES[quality]?.crf || 22),
       "-threads",
-      subtitleIndex !== null ? "0" : "2",
+      "0",
       ...(subtitleIndex !== null ? ["-filter_complex_threads", "4", "-filter_complex", subtitleFilter] : ["-vf",
       quality !== "original" || isHDR(probe.video)
         ? transcodeFilter(probe, output)
@@ -585,6 +597,93 @@ export function runProbe(
         } catch {
           reject(failure(502, "媒体探测未返回有效数据"));
         }
+      }
+    });
+  });
+}
+
+// Find the video keyframe at or before target so copy-mode HLS streams know
+// the exact preroll start time even when timestamps are zeroed for Safari HLS.
+export function findKeyframeBefore(
+  binary,
+  source,
+  videoIndex,
+  target,
+  { spawnProcess = spawn, timeoutMs = 2500, maxOutput = 512 * 1024, onProcess } = {},
+) {
+  if (!binary || !Number.isFinite(target) || target <= 0) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const from = Math.max(0, target - 20).toFixed(3);
+    const to = (target + 0.25).toFixed(3);
+    const args = [
+      "-v",
+      "error",
+      "-analyzeduration",
+      "1000000",
+      "-probesize",
+      "2097152",
+      "-select_streams",
+      String(videoIndex),
+      "-skip_frame",
+      "nokey",
+      "-read_intervals",
+      `${from}%${to}`,
+      "-show_entries",
+      "packet=pts_time,dts_time,flags",
+      "-of",
+      "json",
+      source,
+    ];
+    let child;
+    try {
+      child = spawnProcess(binary, args, {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+    let stdout = "",
+      length = 0,
+      done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      detach?.();
+      resolve(value);
+    };
+    const detach = onProcess?.(child);
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      finish(null);
+    }, timeoutMs);
+    child.stdout.on("data", (chunk) => {
+      length += chunk.length;
+      if (length > maxOutput) {
+        try { child.kill(); } catch {}
+        finish(null);
+      } else stdout += chunk;
+    });
+    child.stderr.on("data", () => {});
+    child.once("error", () => finish(null));
+    child.once("close", (code) => {
+      if (code !== 0) return finish(null);
+      try {
+        const parsed = JSON.parse(stdout);
+        const keyframes = (parsed.packets || []).filter((packet) => {
+          if (!String(packet.flags || "").includes("K")) return false;
+          const pts = Number(packet.pts_time);
+          return Number.isFinite(pts) && pts <= target + 0.001;
+        });
+        const chosen = keyframes.at(-1);
+        if (!chosen) return finish(null);
+        const pts = Number(chosen.pts_time);
+        const dts = Number(chosen.dts_time);
+        finish(Number.isFinite(dts) && dts >= 0 ? dts : pts);
+      } catch {
+        finish(null);
       }
     });
   });
@@ -1036,6 +1135,18 @@ export class MediaPipeline {
         throw failure(415, "该视频编码需要 H.264 兼容转码");
       const sourceTimeline = input.sourceTimeline === true && start > 0 &&
         videoMode === "copy" && probe.format.split(",").includes("matroska");
+      const keyframeOffset = !sourceTimeline && start > 0 && videoMode === "copy"
+        ? await findKeyframeBefore(this.tools.ffprobe, media.actual, probe.video.index, start, {
+            spawnProcess: this.spawnProcess,
+            onProcess: (child) => {
+              this.probeChildren.add(child);
+              return () => this.probeChildren.delete(child);
+            },
+          })
+        : null;
+      const separateAudio = /(^|,)(mov|mp4|m4a|3gp|3g2|mj2)(,|$)/.test(probe.format || "") &&
+        probe.video.repairTimestamps && probe.audio;
+      const seekStart = separateAudio && keyframeOffset !== null ? keyframeOffset : start;
       await this.verifyMedia?.(media.item.id);
       if (this.closed || !this.sessions.has(token))
         throw failure(503, "播放任务已取消");
@@ -1044,7 +1155,7 @@ export class MediaPipeline {
         source: media.actual,
         outputDirectory: directory,
         probe,
-        start,
+        start: seekStart,
         videoMode,
         rate,
         quality,
@@ -1081,7 +1192,7 @@ export class MediaPipeline {
       });
       const until = Date.now() + this.readyTimeoutMs;
       let ready = false;
-      let offset = sourceTimeline ? null : start;
+      let offset = sourceTimeline ? null : (keyframeOffset !== null ? keyframeOffset : start);
       while (Date.now() < until) {
         if (session.failure) throw session.failure;
         try {

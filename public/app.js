@@ -3,9 +3,20 @@ import { TextSubtitleWindows } from "./text-subtitles.js";
 import qrcode from "./vendor/qrcode.mjs";
 import {
   bufferedMediaTime,
+  effectiveQuality,
   mediaQualityOptions,
+  qualityPlaybackMode,
+  qualityVideoMode,
   sourceBufferSettings,
 } from "./playback-utils.js";
+import {
+  isIOSDevice,
+  isMobileThirdPartyBrowser,
+  isMobileUi,
+  mobilePlayerMarkup,
+  mobileShellMarkup,
+  mobileVideoAttributes,
+} from "./device-ui.js";
 
 const LOADING_MARKUP =
   '<div class="spinner" role="status" aria-label="加载中"></div>';
@@ -185,7 +196,13 @@ function saveLocation(push = false) {
     `/${params.size ? `?${params}` : ""}`,
   );
 }
+function syncUiMode() {
+  const mobile = isMobileUi();
+  document.documentElement.classList.toggle("mobile-ui", mobile);
+  return mobile;
+}
 async function boot() {
+  syncUiMode();
   try {
     serverState = await api("/api/state");
     if (location.pathname === "/watch") {
@@ -218,7 +235,19 @@ async function boot() {
   }
 }
 function renderShell() {
-  app.innerHTML = `<div class="shell"><aside class="sidebar" aria-label="主导航">${brand()}<nav class="sidebar-nav">
+  document.documentElement.classList.remove("has-pseudo-fullscreen");
+  document.body.classList.remove("has-pseudo-fullscreen");
+  const mobile = syncUiMode();
+  app.innerHTML = mobile
+    ? mobileShellMarkup({
+        view,
+        query,
+        brandHtml: brand(true),
+        iconFn: icon,
+        iconButtonFn: iconButton,
+        esc,
+      })
+    : `<div class="shell"><aside class="sidebar" aria-label="主导航">${brand()}<nav class="sidebar-nav">
     <button class="nav-item ${view === "library" ? "active" : ""}" data-view="library">${icon("library")}<span>影片库</span><span class="count" id="nav-count"></span></button>
     <button class="nav-item ${view === "recent" ? "active" : ""}" data-view="recent">${icon("clock")}<span>最近观看</span></button>
     <button class="nav-item ${view === "folders" ? "active" : ""}" data-view="folders">${icon("folder")}<span>文件夹</span></button></nav>
@@ -348,11 +377,14 @@ function buildBannerSlides(mode, shelves, items, lastPlayed) {
   }
   return slides;
 }
+function linkTabAttributes() {
+  return isMobileUi() ? "" : ' target="_blank" rel="noopener"';
+}
 function renderSpotlight(slides, mode) {
   if (!slides.length) return "";
   const first = slides[0];
   const actionMarkup = first.href
-    ? `<a class="button primary" href="${esc(first.href)}" target="_blank" rel="noopener">${icon(first.actionIcon)}${esc(first.cta)}</a>`
+    ? `<a class="button primary" href="${esc(first.href)}"${linkTabAttributes()}>${icon(first.actionIcon)}${esc(first.cta)}</a>`
     : `<button type="button" class="button primary" data-directory="${esc(first.directory)}">${icon(first.actionIcon)}${esc(first.cta)}</button>`;
   const controlsMarkup = slides.length > 1
     ? `<div class="spotlight-nav"><div class="spotlight-dots" role="tablist" aria-label="精选推荐">${slides.map((s, idx) => `<button type="button" class="spotlight-dot${idx === 0 ? " active" : ""}" data-slide="${idx}" aria-label="${esc(s.title)}" aria-selected="${idx === 0}"></button>`).join("")}</div><div class="spotlight-arrows"><button type="button" data-slide-step="-1" aria-label="上一部推荐">${icon("chevron")}</button><button type="button" data-slide-step="1" aria-label="下一部推荐">${icon("chevron")}</button></div></div>`
@@ -395,8 +427,10 @@ function wireSpotlight(slides) {
     nextTrigger.className = "button primary";
     if (slide.href) {
       nextTrigger.href = slide.href;
-      nextTrigger.target = "_blank";
-      nextTrigger.rel = "noopener";
+      if (!isMobileUi()) {
+        nextTrigger.target = "_blank";
+        nextTrigger.rel = "noopener";
+      }
     } else {
       nextTrigger.type = "button";
       nextTrigger.dataset.directory = slide.directory;
@@ -678,10 +712,12 @@ function mediaCard(item, index, eager = false, showSeriesContext = false) {
   const classes = `media-card${item.posterUrl ? " artwork-card" : ""}${unsupported ? " unavailable-card" : ""}${episodeOverlay ? " episode-card" : ""}`;
   const content = `<div class="poster" style="--poster-bg:linear-gradient(140deg,${coverPalette[index % coverPalette.length]})"><span class="poster-monogram">${icon("film")}</span>${poster ? posterImageMarkup(poster, eager) : ""}${episodeOverlay}${unsupported ? '<span class="format-badge">原画不支持</span>' : `<span class="card-play">${icon("play")}</span>`}<span class="duration-badge">${duration ? formatTime(duration) : ""}</span>${progress ? `<span class="card-progress" style="width:${progress}%"></span>` : ""}</div><h3>${esc(title)}</h3><div class="card-meta"><span>${esc(details)}</span>${progress ? `<span>${progress > 98 ? "已看完" : `已观看 ${Math.floor(progress)}%`}</span>` : ""}</div>`;
   const filename = `title="${esc(item.name)}"`;
+  const tabAttrs = linkTabAttributes();
+  const tabSuffix = tabAttrs ? "（新标签页）" : "";
   if (unsupported)
-    return `<a class="${classes}" href="/watch?id=${encodeURIComponent(item.id)}" target="_blank" rel="noopener" aria-label="查看 ${esc(title)} 的播放选项（新标签页）" ${filename}>${content}<p class="unavailable-note">打开播放选项</p></a>`;
+    return `<a class="${classes}" href="/watch?id=${encodeURIComponent(item.id)}"${tabAttrs} aria-label="查看 ${esc(title)} 的播放选项${tabSuffix}" ${filename}>${content}<p class="unavailable-note">打开播放选项</p></a>`;
   const capture = !poster && ["mp4", "m4v", "webm"].includes(item.extension);
-  return `<a class="${classes}" href="/watch?id=${encodeURIComponent(item.id)}" target="_blank" rel="noopener" ${capture ? `data-media-id="${esc(item.id)}"` : ""} aria-label="播放 ${esc(title)}（新标签页）" ${filename}>${content}</a>`;
+  return `<a class="${classes}" href="/watch?id=${encodeURIComponent(item.id)}"${tabAttrs} ${capture ? `data-media-id="${esc(item.id)}"` : ""} aria-label="播放 ${esc(title)}${tabSuffix}" ${filename}>${content}</a>`;
 }
 function observePosters(items) {
   thumbnailObserver?.disconnect();
@@ -990,13 +1026,29 @@ async function renderPlayer(id) {
     item: data.item,
     queue: data.queue || [],
     rate: 1,
+    quality: "original",
     hasResumed: false,
     saving: false,
     lastSaved: 0,
   };
   document.title = playerTabTitle(data.item);
   const dirLabel = playerDirectoryLabel(data.item);
-  app.innerHTML = `<div class="player-shell"><header class="player-topbar"><div class="player-topbar-left">${brand(true)}<span class="video-path" id="video-path" title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</span></div><div class="topbar-actions"><a class="button secondary" href="/">${icon("library")}视频库</a>${iconButton("settings", "影院设置", "settings")}</div></header><main class="player-layout"><div class="player-primary"><div class="video-stage"><video id="video" playsinline webkit-playsinline preload="metadata" disablepictureinpicture></video><div class="player-message" id="player-message" data-state="loading">${LOADING_MARKUP}</div></div><div class="fullscreen-clock" id="fullscreen-clock" aria-hidden="true"></div><div class="player-controls"><label class="sr-only" for="seek">播放进度</label><input class="range" id="seek" type="range" min="0" max="1000" value="0" step="any" aria-label="播放进度"><div class="controls-row">${iconButton("previous", "上一项", "previous")}${iconButton("play", "播放", "play")}${iconButton("next", "下一项", "next")}<span class="time-display"><strong id="current-time">00:00</strong> / <span id="duration">00:00</span></span><span class="controls-spacer"></span>${iconButton("volume", "静音", "mute")}<input class="range volume-range" id="volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="音量"><div class="speed-wrapper"><button class="speed-button" id="speed-button" aria-label="播放速度" aria-expanded="false" aria-controls="speed-menu">1.0×</button><div class="speed-menu" id="speed-menu" role="group" aria-label="播放速度选项" hidden>${speeds.map((s) => `<button data-speed="${s}" class="${s === 1 ? "selected" : ""}" aria-pressed="${s === 1}">${speedLabel(s)}</button>`).join("")}</div></div><div class="subtitle-wrapper" hidden><button class="subtitle-button" id="subtitle-button" aria-label="字幕" aria-expanded="false" aria-controls="subtitle-menu">字幕关闭</button><div class="subtitle-menu" id="subtitle-menu" role="group" aria-label="字幕选项" hidden></div></div>${iconButton("list", "收起播放列表", "queue")}${iconButton("fullscreen", "全屏", "fullscreen")}</div></div><div class="player-info"><h1 id="video-title">${esc(data.item.displayTitle || data.item.title || data.item.name)}</h1><div class="player-subtitle"><span id="video-details">${esc(data.item.extension?.toUpperCase() || "")} · ${formatSize(data.item.size)}</span></div></div><div class="keyboard-help"><span><kbd>Space</kbd>播放 / 暂停</span><span><kbd>← →</kbd>快退 / 快进</span><span><kbd>↑ ↓</kbd>音量</span><span><kbd>F</kbd>全屏</span><span><kbd>M</kbd>静音</span></div></div><aside class="queue"><div class="queue-head"><div class="queue-title">播放列表 <span>${player.queue.length} 个视频</span></div><p title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</p></div><div class="queue-list" id="queue-list"></div></aside></main></div>`;
+  const mobile = syncUiMode();
+  app.innerHTML = mobile
+    ? mobilePlayerMarkup({
+        item: data.item,
+        dirLabel,
+        queueCount: player.queue.length,
+        speeds,
+        speedLabel,
+        brandHtml: brand(true),
+        iconButtonFn: iconButton,
+        iconFn: icon,
+        esc,
+        formatSize,
+        loadingMarkup: LOADING_MARKUP,
+      })
+    : `<div class="player-shell"><header class="player-topbar"><div class="player-topbar-left">${brand(true)}<span class="video-path" id="video-path" title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</span></div><div class="topbar-actions"><a class="button secondary" href="/">${icon("library")}视频库</a>${iconButton("settings", "影院设置", "settings")}</div></header><main class="player-layout"><div class="player-primary"><div class="video-stage"><video id="video" ${mobileVideoAttributes()}></video><div class="player-message" id="player-message" data-state="loading">${LOADING_MARKUP}</div></div><div class="fullscreen-clock" id="fullscreen-clock" aria-hidden="true"></div><div class="player-controls"><label class="sr-only" for="seek">播放进度</label><input class="range" id="seek" type="range" min="0" max="1000" value="0" step="any" aria-label="播放进度"><div class="controls-row">${iconButton("previous", "上一项", "previous")}${iconButton("play", "播放", "play")}${iconButton("next", "下一项", "next")}<span class="time-display"><strong id="current-time">00:00</strong> / <span id="duration">00:00</span></span><span class="controls-spacer"></span>${iconButton("volume", "静音", "mute")}<input class="range volume-range" id="volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="音量"><div class="quality-wrapper" hidden><button class="quality-button" id="quality-button" aria-label="播放清晰度" aria-expanded="false" aria-controls="quality-menu">自动</button><div class="quality-menu" id="quality-menu" role="group" aria-label="播放清晰度选项" hidden></div></div><div class="speed-wrapper"><button class="speed-button" id="speed-button" aria-label="播放速度" aria-expanded="false" aria-controls="speed-menu">1.0×</button><div class="speed-menu" id="speed-menu" role="group" aria-label="播放速度选项" hidden>${speeds.map((s) => `<button data-speed="${s}" class="${s === 1 ? "selected" : ""}" aria-pressed="${s === 1}">${speedLabel(s)}</button>`).join("")}</div></div><div class="subtitle-wrapper" hidden><button class="subtitle-button" id="subtitle-button" aria-label="字幕" aria-expanded="false" aria-controls="subtitle-menu">字幕关闭</button><div class="subtitle-menu" id="subtitle-menu" role="group" aria-label="字幕选项" hidden></div></div>${iconButton("list", "收起播放列表", "queue")}${iconButton("fullscreen", "全屏", "fullscreen")}</div></div><div class="player-info"><h1 id="video-title">${esc(data.item.displayTitle || data.item.title || data.item.name)}</h1><div class="player-subtitle"><span id="video-details">${esc(data.item.extension?.toUpperCase() || "")} · ${formatSize(data.item.size)}</span></div></div><div class="keyboard-help"><span><kbd>Space</kbd>播放 / 暂停</span><span><kbd>← →</kbd>快退 / 快进</span><span><kbd>↑ ↓</kbd>音量</span><span><kbd>F</kbd>全屏</span><span><kbd>M</kbd>静音</span></div></div><aside class="queue"><div class="queue-head"><div class="queue-title">播放列表 <span>${player.queue.length} 个视频</span></div><p title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</p></div><div class="queue-list" id="queue-list"></div></aside></main></div>`;
   renderQueue();
   wirePlayer();
   setVideo(data.item);
@@ -1032,7 +1084,7 @@ function playerMessage(title, description, { manual = false, transcode = false }
   message.innerHTML = `${manual ? `<button class="big-play" data-action="play" aria-label="播放视频">${icon("play")}</button>` : ""}${title ? `<h2>${esc(title)}</h2>` : ""}${description ? `<p>${esc(description)}</p>` : ""}${manual ? "" : actions}`;
 }
 function closePlaybackMenus(except) {
-  for (const name of ["speed", "subtitle"]) {
+  for (const name of ["speed", "quality", "subtitle"]) {
     if (name === except) continue;
     const menu = $(`#${name}-menu`),
       button = $(`#${name}-button`);
@@ -1096,7 +1148,8 @@ function startDirectPlayback(target, autoplay = player.wantPlaying ?? true) {
     playerMessage("", "", { manual: true });
   }, 1800);
   video.addEventListener("loadedmetadata", onReady, { once: true });
-  video.src = `/media/${encodeURIComponent(player.item.id)}`;
+  const ext = /^[a-z0-9]+$/i.test(player.item.extension || "") ? `.${player.item.extension.toLowerCase()}` : "";
+  video.src = `/media/${encodeURIComponent(player.item.id)}${ext}`;
   video.load();
   attachSubtitleTrack();
 }
@@ -1145,6 +1198,7 @@ function setPlaybackLoading(value) {
     player.preparingTimer = null;
   }
   $("#speed-button").disabled = value;
+  if ($("#quality-button")) $("#quality-button").disabled = value;
   syncPlayButton();
   if (value) {
     closePlaybackMenus();
@@ -1286,8 +1340,14 @@ function startCompatiblePlayback(
   );
   target = player.frozenPosition;
   clearTimeout(player.pauseTimer);
-  $("#video").pause();
-  player.hls?.stopLoad();
+  const video = $("#video");
+  video.pause();
+  player.hls?.destroy();
+  player.hls = null;
+  if (video.getAttribute?.("src")) {
+    video.removeAttribute("src");
+    video.load();
+  }
   showPreparing(350, "seek");
   const task = (player.streamChain || Promise.resolve())
     .catch(() => {})
@@ -1313,14 +1373,21 @@ async function createCompatiblePlayback(target, videoMode, epoch) {
     const Hls = window.Hls;
     const nativeHls = Boolean(video.canPlayType?.("application/vnd.apple.mpegurl"));
     const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-    const isIOS = /iPad|iPhone|iPod/.test(ua) || (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const usesHlsJs = Boolean(Hls?.isSupported()) && !(isIOS && nativeHls);
+    const isIOS = typeof isIOSDevice === "function"
+      ? isIOSDevice({ ua })
+      : /iPad|iPhone|iPod/.test(ua) || (typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const thirdPartyMobile = typeof isMobileThirdPartyBrowser === "function" ? isMobileThirdPartyBrowser(ua) : false;
+    const usesHlsJs = Boolean(Hls?.isSupported()) && (!(isIOS && nativeHls) || (thirdPartyMobile && videoMode === "copy"));
+    const requestedQuality = typeof effectiveQuality === "function"
+      ? effectiveQuality(player.quality || "original", player.mediaInfo?.qualityOptions)
+      : player.quality || "original";
+    const preserveVideo = videoMode === "copy" && requestedQuality === "original";
     const stream = await api(`/api/playback/${encodeURIComponent(id)}`, {
       start: target,
-      videoMode,
+      videoMode: preserveVideo ? "copy" : "h264",
       rate: player.rate,
-      quality: "original",
-      preserveVideo: videoMode === "copy",
+      quality: requestedQuality,
+      preserveVideo,
       sourceTimeline: usesHlsJs,
     });
     if (epoch !== player.loadEpoch || player.item.id !== id) {
@@ -1330,6 +1397,7 @@ async function createCompatiblePlayback(target, videoMode, epoch) {
     player.hls?.destroy();
     player.hls = null;
     player.sessionId = stream.sessionId;
+    player.streamRate = stream.rate || player.rate || 1;
     player.offset = stream.offset || 0;
     attachSubtitleTrack(player.offset);
     player.totalDuration = stream.duration || player.totalDuration;
@@ -1351,10 +1419,14 @@ async function createCompatiblePlayback(target, videoMode, epoch) {
     };
     if (usesHlsJs) {
       const hls = (player.hls = new Hls({
-        enableWorker: false,
+        enableWorker: typeof Worker !== "undefined",
         startPosition: 0,
         ...sourceBufferSettings(player.mediaInfo),
         lowLatencyMode: false,
+        startFragPrefetch: true,
+        maxBufferHole: 0.5,
+        nudgeMaxRetry: 10,
+        maxStarvationDelay: 4,
         liveDurationInfinity: true,
         liveSyncDurationCount: 3,
         liveMaxLatencyDurationCount: Infinity,
@@ -1381,6 +1453,10 @@ async function createCompatiblePlayback(target, videoMode, epoch) {
           reason: data.reason, time: video.currentTime,
         } }));
         if (!data.fatal || epoch !== player.loadEpoch || player.expired) return;
+        reportPlaybackDiag("hls-error", {
+          type: data.type, details: data.details, reason: data.reason,
+          code: video.error?.code || null, readyState: video.readyState, networkState: video.networkState,
+        });
         if (
           videoMode === "copy" &&
           (data.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR ||
@@ -1401,8 +1477,27 @@ async function createCompatiblePlayback(target, videoMode, epoch) {
       hls.attachMedia(video);
     } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
       let metadataFallback;
+      let alignedPreroll = false;
+      const alignNativePreroll = () => {
+        if (alignedPreroll || epoch !== player.loadEpoch || player.expired) return true;
+        const preroll = target - player.offset;
+        if (!(preroll > 0.25)) {
+          alignedPreroll = true;
+          return true;
+        }
+        const seekableTarget = bufferedMediaTime(target, player.offset, video.seekable, 0.2);
+        if (seekableTarget === null) return false;
+        alignedPreroll = true;
+        if (video.currentTime < seekableTarget - 0.3) {
+          try { video.currentTime = seekableTarget; } catch {}
+        }
+        return true;
+      };
       const onNativeReady = () => {
         clearTimeout(metadataFallback);
+        if (!alignNativePreroll()) {
+          video.addEventListener("canplay", () => alignNativePreroll(), { once: true });
+        }
         onReady();
       };
       metadataFallback = setTimeout(() => {
@@ -1541,8 +1636,10 @@ async function setVideo(item) {
   player.frozenPosition = item.progress?.position || 0;
   const video = $("#video");
   video.pause();
-  video.removeAttribute("src");
-  video.load();
+  if (video.getAttribute("src")) {
+    video.removeAttribute("src");
+    video.load();
+  }
   video.playbackRate = player.rate;
   const dirLabel = playerDirectoryLabel(item);
   $("#video-title").textContent = item.displayTitle || item.title || item.name;
@@ -1561,55 +1658,94 @@ async function setVideo(item) {
   $("#seek").style.setProperty("--fill", "0%");
   $("#current-time").textContent = "00:00";
   $("#duration").textContent = "00:00";
-  const subtitleWrapper = $(".subtitle-wrapper");
-  if (subtitleWrapper) subtitleWrapper.hidden = true;
-  closePlaybackMenus();
-  showPreparing(250, "open");
-  renderQueue();
-  try {
-    const info = await api(`/api/playback/${encodeURIComponent(item.id)}`);
-    if (epoch !== player.loadEpoch || player.item.id !== item.id) return;
-    player.mediaInfo = info;
-    const tracks = (info.subtitles || []).filter(t => t.supported || t.codec === "hdmv_pgs_subtitle");
-    if (subtitleWrapper) subtitleWrapper.hidden = tracks.length === 0;
-    player.subtitleIndex = (tracks.find(t => /^(chi|zho|zh)(-|$)/i.test(t.language || "")) || tracks.find(t => t.default))?.index ?? null;
-    const subtitleOptions = [{ index: null, label: "字幕关闭" }, ...tracks.map((t, i) => ({ index: t.index, label: `字幕 ${i + 1}` }))];
-    const renderSubtitleMenu = () => {
-      const active = subtitleOptions.find((o) => o.index === player.subtitleIndex) || subtitleOptions[0];
-      $("#subtitle-button").textContent = active.label;
-      $("#subtitle-menu").innerHTML = subtitleOptions.map((o) => {
-        const selected = o.index === player.subtitleIndex;
-        return `<button data-subtitle="${o.index === null ? "" : o.index}" class="${selected ? "selected" : ""}" aria-pressed="${selected}">${o.label}</button>`;
-      }).join("");
-      $$("[data-subtitle]").forEach((button) =>
-        button.addEventListener("click", () => {
-          player.subtitleIndex = button.dataset.subtitle === "" ? null : Number(button.dataset.subtitle);
-          attachSubtitleTrack(player.mode === "hls" ? player.offset : 0);
-          renderSubtitleMenu();
-          closePlaybackMenus();
-          if (isFullscreenPlayer()) {
-            button.blur();
-            $("#subtitle-button").blur();
-            revealFullscreenControls();
-          } else {
-            $("#subtitle-button").focus();
-          }
-        }),
-      );
-    };
-    renderSubtitleMenu();
-    player.totalDuration = info.duration || 0;
-    if (player.frozenPosition >= player.totalDuration - 5)
-      player.frozenPosition = 0;
-    player.mode = info.mode;
-    $("#duration").textContent = formatTime(playbackDuration());
-    if (player.mode === "hls") {
-      if (info.recommendedVideoMode === "h264") showOriginalUnavailable();
-      else await startCompatiblePlayback(player.frozenPosition);
-    } else {
-      startDirectPlayback(player.frozenPosition, player.wantPlaying);
-    }
-  } catch (error) {
+    const subtitleWrapper = $(".subtitle-wrapper");
+    if (subtitleWrapper) subtitleWrapper.hidden = true;
+    const qualityWrapper = $(".quality-wrapper");
+    if (qualityWrapper) qualityWrapper.hidden = true;
+    closePlaybackMenus();
+    showPreparing(250, "open");
+    renderQueue();
+    try {
+      const info = await api(`/api/playback/${encodeURIComponent(item.id)}`);
+      if (epoch !== player.loadEpoch || player.item.id !== item.id) return;
+      player.mediaInfo = info;
+      const qualityOptions = mediaQualityOptions(info.qualityOptions).filter(o => o.available);
+      if (qualityWrapper) qualityWrapper.hidden = qualityOptions.length <= 1;
+      const renderQualityMenu = () => {
+        const resolved = effectiveQuality(player.quality || "original", info.qualityOptions);
+        const current = qualityOptions.find(o => o.id === resolved) || qualityOptions[0];
+        if ($("#quality-button")) $("#quality-button").textContent = current?.label || "自动";
+        if ($("#quality-menu")) {
+          $("#quality-menu").innerHTML = qualityOptions.map((o) => {
+            const selected = o.id === resolved;
+            return `<button type="button" data-quality="${o.id}" class="${selected ? "selected" : ""}" aria-pressed="${selected}">${esc(o.label)} · ${esc(o.description)}</button>`;
+          }).join("");
+          $$("[data-quality]").forEach((button) =>
+            button.addEventListener("click", () => {
+              if (player.loading) return;
+              const nextQuality = button.dataset.quality;
+              player.quality = nextQuality;
+              const resolved = effectiveQuality(nextQuality, player.mediaInfo?.qualityOptions);
+              const nextMode = qualityPlaybackMode(player.mediaInfo, resolved);
+              const nextVideoMode = qualityVideoMode(resolved, player.mediaInfo?.recommendedVideoMode || "copy");
+              const position = playbackPosition();
+              const shouldPlay = !$("#video").paused || player.wantPlaying;
+              closePlaybackMenus();
+              renderQualityMenu();
+              if (nextMode === "direct") startDirectPlayback(position, shouldPlay);
+              else startCompatiblePlayback(position, nextVideoMode, shouldPlay);
+              if (isFullscreenPlayer()) {
+                button.blur();
+                $("#quality-button")?.blur();
+                revealFullscreenControls();
+              }
+            }),
+          );
+        }
+      };
+      renderQualityMenu();
+      const tracks = (info.subtitles || []).filter(t => t.supported || t.codec === "hdmv_pgs_subtitle");
+      if (subtitleWrapper) subtitleWrapper.hidden = tracks.length === 0;
+      player.subtitleIndex = (tracks.find(t => /^(chi|zho|zh)(-|$)/i.test(t.language || "")) || tracks.find(t => t.default))?.index ?? null;
+      const subtitleOptions = [{ index: null, label: "字幕关闭" }, ...tracks.map((t, i) => ({ index: t.index, label: `字幕 ${i + 1}` }))];
+      const renderSubtitleMenu = () => {
+        const active = subtitleOptions.find((o) => o.index === player.subtitleIndex) || subtitleOptions[0];
+        $("#subtitle-button").textContent = active.label;
+        $("#subtitle-menu").innerHTML = subtitleOptions.map((o) => {
+          const selected = o.index === player.subtitleIndex;
+          return `<button data-subtitle="${o.index === null ? "" : o.index}" class="${selected ? "selected" : ""}" aria-pressed="${selected}">${o.label}</button>`;
+        }).join("");
+        $$("[data-subtitle]").forEach((button) =>
+          button.addEventListener("click", () => {
+            player.subtitleIndex = button.dataset.subtitle === "" ? null : Number(button.dataset.subtitle);
+            attachSubtitleTrack(player.mode === "hls" ? player.offset : 0);
+            renderSubtitleMenu();
+            closePlaybackMenus();
+            if (isFullscreenPlayer()) {
+              button.blur();
+              $("#subtitle-button").blur();
+              revealFullscreenControls();
+            } else {
+              $("#subtitle-button").focus();
+            }
+          }),
+        );
+      };
+      renderSubtitleMenu();
+      player.totalDuration = info.duration || 0;
+      if (player.frozenPosition >= player.totalDuration - 5)
+        player.frozenPosition = 0;
+      const resolvedQuality = effectiveQuality(player.quality || "original", info.qualityOptions);
+      player.mode = qualityPlaybackMode(info, resolvedQuality);
+      const initialVideoMode = qualityVideoMode(resolvedQuality, info.recommendedVideoMode || "copy");
+      $("#duration").textContent = formatTime(playbackDuration());
+      if (player.mode === "hls") {
+        if (resolvedQuality === "original" && info.recommendedVideoMode === "h264") showOriginalUnavailable();
+        else await startCompatiblePlayback(player.frozenPosition, initialVideoMode);
+      } else {
+        startDirectPlayback(player.frozenPosition, player.wantPlaying);
+      }
+    } catch (error) {
     if (epoch === player.loadEpoch) {
       setPlaybackLoading(false);
       playerMessage("无法准备视频", error.message);
@@ -1764,6 +1900,12 @@ function wirePlayer() {
   });
   video.addEventListener("error", () => {
     if (player.expired || !video.error) return;
+    if (
+      player.loading &&
+      player.mode === "hls" &&
+      (player.hls || !player.sessionId || !video.getAttribute?.("src"))
+    )
+      return;
     const code = video.error.code;
     reportPlaybackDiag("video-error", { code, message: video.error.message, readyState: video.readyState, networkState: video.networkState });
     if (player.videoMode === "copy" && [3, 4].includes(code)) {
@@ -1782,7 +1924,14 @@ function wirePlayer() {
     playerMessage("这段故事，暂时无法播放", message);
   });
   video.addEventListener("click", () => togglePlay());
-  for (const slider of [seek, $("#volume")]) {
+  video.addEventListener("webkitbeginfullscreen", () => updateFullscreenButton(true));
+  video.addEventListener("webkitendfullscreen", () => {
+    updateFullscreenButton(false);
+    syncPlayButton();
+    saveProgress(true);
+  });
+  const volumeSlider = $("#volume");
+  for (const slider of [seek, volumeSlider].filter(Boolean)) {
     slider.addEventListener("pointerdown", () => { pointerSlider = true; });
     slider.addEventListener("pointerup", () => {
       setTimeout(() => {
@@ -1805,35 +1954,39 @@ function wirePlayer() {
       seekPlayback((seek.value / 1000) * playbackDuration());
     seeking = false;
     saveProgress(true);
-    if (pointerSlider && document.fullscreenElement?.matches(".player-primary")) {
+    if (pointerSlider && isFullscreenPlayer()) {
       pointerSlider = false;
       seek.blur();
       revealFullscreenControls();
     }
   });
-  $("#volume").addEventListener("input", (event) => {
-    video.volume = Number(event.target.value);
-    video.muted = false;
-    event.target.style.setProperty("--fill", `${video.volume * 100}%`);
-  });
-  $("#volume").addEventListener("change", (event) => {
-    if (pointerSlider && document.fullscreenElement?.matches(".player-primary")) {
-      pointerSlider = false;
-      event.target.blur();
-      revealFullscreenControls();
-    }
-  });
-  $("#volume").style.setProperty("--fill", "100%");
+  if (volumeSlider) {
+    volumeSlider.addEventListener("input", (event) => {
+      video.volume = Number(event.target.value);
+      video.muted = false;
+      event.target.style.setProperty("--fill", `${video.volume * 100}%`);
+    });
+    volumeSlider.addEventListener("change", (event) => {
+      if (pointerSlider && isFullscreenPlayer()) {
+        pointerSlider = false;
+        event.target.blur();
+        revealFullscreenControls();
+      }
+    });
+    volumeSlider.style.setProperty("--fill", "100%");
+  }
   video.addEventListener("volumechange", () => {
-    $("[data-action=mute]").innerHTML = icon(
+    const muteButton = $("[data-action=mute]");
+    if (!muteButton) return;
+    muteButton.innerHTML = icon(
       video.muted || !video.volume ? "muted" : "volume",
     );
-    $("[data-action=mute]").setAttribute(
+    muteButton.setAttribute(
       "aria-label",
       video.muted ? "取消静音" : "静音",
     );
   });
-  for (const name of ["speed", "subtitle"]) {
+  for (const name of ["speed", "quality", "subtitle"]) {
     $(`#${name}-button`)?.addEventListener("click", (event) => {
       const menu = $(`#${name}-menu`);
       closePlaybackMenus(name);
@@ -1845,12 +1998,48 @@ function wirePlayer() {
       }
     });
   }
+  let speedCatchupTimer = null;
+  video.addEventListener("playing", () => {
+    clearTimeout(speedCatchupTimer);
+    speedCatchupTimer = null;
+  });
+  video.addEventListener("waiting", () => {
+    clearTimeout(speedCatchupTimer);
+    if (
+      player.loading ||
+      player.expired ||
+      player.mode !== "hls" ||
+      video.paused ||
+      !(player.rate > (player.streamRate || 1))
+    )
+      return;
+    const catchupEpoch = player.loadEpoch;
+    speedCatchupTimer = setTimeout(() => {
+      if (
+        catchupEpoch !== player.loadEpoch ||
+        player.loading ||
+        player.expired ||
+        player.mode !== "hls" ||
+        video.paused ||
+        !(player.rate > (player.streamRate || 1))
+      )
+        return;
+      const ahead = bufferedMediaTime(
+        playbackPosition() + 1.5,
+        player.offset || 0,
+        video.buffered,
+      );
+      if (ahead === null) {
+        startCompatiblePlayback(playbackPosition());
+      }
+    }, 900);
+  });
   $$("[data-speed]").forEach((button) =>
     button.addEventListener("click", () => {
       if (player.loading) return;
       const rate = Number(button.dataset.speed);
       try {
-        const position = playbackPosition();
+        clearTimeout(speedCatchupTimer);
         video.playbackRate = rate;
         player.rate = rate;
         $("#speed-button").textContent = speedLabel(rate);
@@ -1858,25 +2047,12 @@ function wirePlayer() {
           b.classList.toggle("selected", b === button);
           b.setAttribute("aria-pressed", String(b === button));
         });
-        if (player.mode === "hls") {
-          if (video.paused) {
-            player.frozenPosition = position;
-            player.expired = true;
-            player.hls?.stopLoad();
-            const sessionId = player.sessionId;
-            player.sessionId = null;
-            player.retirePromise = Promise.all([
-              player.retirePromise,
-              closePlaybackSession(sessionId),
-            ]);
-          } else startCompatiblePlayback(position);
-        }
       } catch {
         toast("当前设备不支持此播放速度");
       }
       $("#speed-menu").hidden = true;
       $("#speed-button").setAttribute("aria-expanded", "false");
-      if (document.fullscreenElement?.matches(".player-primary")) {
+      if (isFullscreenPlayer()) {
         button.blur();
         $("#speed-button").blur();
         revealFullscreenControls();
@@ -1886,28 +2062,86 @@ function wirePlayer() {
     }),
   );
 }
+function getNativeFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+function setPseudoFullscreen(active) {
+  const container = $(".player-primary");
+  if (!container) return;
+  container.classList.toggle("pseudo-fullscreen", active);
+  document.documentElement?.classList?.toggle?.("has-pseudo-fullscreen", active);
+  document.body?.classList?.toggle?.("has-pseudo-fullscreen", active);
+  syncFullscreenState();
+  window.dispatchEvent(new Event("resize"));
+}
 async function toggleFullscreen() {
   recordFullscreenBounds();
   const container = $(".player-primary");
-  if (container) {
-    delete container.dataset.fullscreenError;
-    container.dataset.fullscreenActivation = String(navigator.userActivation?.isActive ?? "unknown");
+  const video = $("#video");
+  if (!container) return;
+  delete container.dataset.fullscreenError;
+  container.dataset.fullscreenActivation = String(navigator.userActivation?.isActive ?? "unknown");
+  if (typeof isIOSDevice === "function" && isIOSDevice() && typeof video?.webkitEnterFullscreen === "function") {
+    if (video.webkitDisplayingFullscreen) {
+      video.webkitExitFullscreen?.();
+      return;
+    }
+    if (player?.originalUnavailable) {
+      toast("当前视频尚未就绪，请先转码播放或重新加载");
+      return;
+    }
+    const enterIosNative = () => {
+      try {
+        video.webkitEnterFullscreen();
+        updateFullscreenButton(true);
+      } catch (error) {
+        container.dataset.fullscreenError = `${error.name}: ${error.message}`;
+        setPseudoFullscreen(true);
+      }
+    };
+    if (video.readyState >= 1) {
+      enterIosNative();
+    } else {
+      video.addEventListener("loadedmetadata", enterIosNative, { once: true });
+      if (player) player.wantPlaying = true;
+      if (player?.mode === "hls" && (player.expired || !player.sessionId)) {
+        await startCompatiblePlayback(playbackPosition());
+      } else {
+        await video.play?.().catch(() => {});
+      }
+      if (video.readyState >= 1) enterIosNative();
+    }
+    return;
   }
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else if ($(".player-primary").requestFullscreen)
-      await $(".player-primary").requestFullscreen();
-    else if ($("#video").webkitEnterFullscreen)
-      $("#video").webkitEnterFullscreen();
-    else toast("当前浏览器暂不支持全屏");
-  } catch (error) {
-    const container = $(".player-primary");
-    if (container) container.dataset.fullscreenError = `${error.name}: ${error.message}`;
-    toast("浏览器未获准进入显示器全屏，请切到当前播放页后再次点击全屏");
+  const nativeEl = getNativeFullscreenElement();
+  if (nativeEl) {
+    try {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (error) {
+      container.dataset.fullscreenError = `${error.name}: ${error.message}`;
+    }
+    return;
   }
+  if (container.classList.contains("pseudo-fullscreen")) {
+    setPseudoFullscreen(false);
+    return;
+  }
+  const requestNative = container.requestFullscreen?.bind(container) || container.webkitRequestFullscreen?.bind(container);
+  if (requestNative) {
+    try {
+      await requestNative();
+      if (getNativeFullscreenElement()) return;
+    } catch (error) {
+      container.dataset.fullscreenError = `${error.name}: ${error.message}`;
+    }
+  }
+  // Fall back to an in-viewport fullscreen layer when Element.requestFullscreen
+  // is unavailable or rejected by mobile WebViews (e.g. Quark/UC/QQ).
+  setPseudoFullscreen(true);
 }
 
-function updateFullscreenButton(active = Boolean(document.fullscreenElement)) {
+function updateFullscreenButton(active = Boolean(activeFullscreenContainer())) {
   const button = $('.controls-row [data-action="fullscreen"]');
   if (!button) return;
   button.innerHTML = icon(active ? "collapse" : "fullscreen");
@@ -1920,15 +2154,18 @@ function recordFullscreenBounds() {
   const rect = container.getBoundingClientRect();
   // CSS pixels are used for both screen and viewport, so Windows display
   // scaling cannot be mistaken for a smaller fullscreen surface.
+  const activeEl = getNativeFullscreenElement() || (container.classList.contains("pseudo-fullscreen") ? container : null);
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const display = { width: window.screen.width, height: window.screen.height };
-  const coversDisplay = Boolean(document.fullscreenElement)
+  const coversDisplay = Boolean(activeEl)
     && Math.abs(viewport.width - display.width) <= 2
     && Math.abs(viewport.height - display.height) <= 2
     && Math.abs(rect.width - viewport.width) <= 2
     && Math.abs(rect.height - viewport.height) <= 2;
   container.dataset.fullscreenBounds = JSON.stringify({
-    active: Boolean(document.fullscreenElement), coversDisplay, viewport, display,
+    active: Boolean(activeEl),
+    mode: getNativeFullscreenElement() ? "native" : container.classList.contains("pseudo-fullscreen") ? "pseudo" : "none",
+    coversDisplay, viewport, display,
     player: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
     pixelRatio: window.devicePixelRatio, enabled: document.fullscreenEnabled,
   });
@@ -1942,7 +2179,13 @@ function updateFullscreenClock() {
   clock.textContent = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
 }
 function isFullscreenPlayer() {
-  return Boolean(player && document.fullscreenElement?.matches(".player-primary"));
+  return Boolean(player && activeFullscreenContainer());
+}
+function activeFullscreenContainer() {
+  const nativeEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (nativeEl?.matches?.(".player-primary")) return nativeEl;
+  const primary = $(".player-primary");
+  return primary?.classList?.contains?.("pseudo-fullscreen") ? primary : null;
 }
 function isPlayerShortcutKey(event) {
   return !event.ctrlKey && !event.metaKey && !event.altKey && (
@@ -1995,6 +2238,9 @@ function handleFullscreenWheel(event) {
     (!$("#speed-menu")?.hidden &&
       (event.target.closest?.(".speed-menu") ||
         document.activeElement?.closest?.(".speed-menu"))) ||
+    (!$("#quality-menu")?.hidden &&
+      (event.target.closest?.(".quality-menu") ||
+        document.activeElement?.closest?.(".quality-menu"))) ||
     (!$("#subtitle-menu")?.hidden &&
       (event.target.closest?.(".subtitle-menu") ||
         document.activeElement?.closest?.(".subtitle-menu"))),
@@ -2002,7 +2248,7 @@ function handleFullscreenWheel(event) {
   if (
     !inPopupMenu &&
     document.activeElement &&
-    document.fullscreenElement?.contains(document.activeElement)
+    activeFullscreenContainer()?.contains?.(document.activeElement)
   ) {
     document.activeElement.blur();
   }
@@ -2011,30 +2257,40 @@ function handleFullscreenWheel(event) {
 }
 function revealFullscreenControls() {
   clearTimeout(fullscreenControlsTimer);
-  const container = document.fullscreenElement;
-  if (!container?.matches(".player-primary")) return;
+  const container = activeFullscreenContainer();
+  if (!container) return;
   updateFullscreenClock();
   container.classList.remove("controls-hidden");
   fullscreenControlsTimer = setTimeout(() => {
     const video = $("#video");
-    if (document.fullscreenElement !== container || !video || video.paused || video.ended || container.querySelector('.player-controls:hover, .player-controls:focus-within, [aria-expanded="true"]')) return;
+    if (activeFullscreenContainer() !== container || !video || video.paused || video.ended || container.querySelector('.player-controls:hover, .player-controls:focus-within, [aria-expanded="true"]')) return;
     container.classList.add("controls-hidden");
   }, 2500);
 }
-document.addEventListener("fullscreenchange", () => {
+function syncFullscreenState() {
   recordFullscreenBounds();
   updateFullscreenButton();
   clearTimeout(fullscreenControlsTimer);
   clearInterval(fullscreenClockTimer);
   fullscreenClockTimer = null;
   $(".player-primary")?.classList.remove("controls-hidden");
-  if (document.fullscreenElement) {
+  if (activeFullscreenContainer()) {
     document.activeElement?.blur();
     updateFullscreenClock();
     fullscreenClockTimer = setInterval(updateFullscreenClock, 1000);
     revealFullscreenControls();
   }
-});
+}
+function handleNativeFullscreenChange() {
+  if (getNativeFullscreenElement()) {
+    $(".player-primary")?.classList.remove("pseudo-fullscreen");
+    document.documentElement?.classList?.remove?.("has-pseudo-fullscreen");
+    document.body?.classList?.remove?.("has-pseudo-fullscreen");
+  }
+  syncFullscreenState();
+}
+document.addEventListener("fullscreenchange", handleNativeFullscreenChange);
+document.addEventListener("webkitfullscreenchange", handleNativeFullscreenChange);
 document.addEventListener("pointermove", revealFullscreenControls);
 document.addEventListener("pointerdown", revealFullscreenControls);
 document.addEventListener("keydown", revealFullscreenControls);
@@ -2049,6 +2305,11 @@ document.addEventListener("click", async (event) => {
     if (!event.target.closest(".speed-wrapper")) {
       $("#speed-menu").hidden = true;
       $("#speed-button").setAttribute("aria-expanded", "false");
+    }
+    if (!event.target.closest(".quality-wrapper")) {
+      const qualMenu = $("#quality-menu");
+      if (qualMenu) qualMenu.hidden = true;
+      $("#quality-button")?.setAttribute("aria-expanded", "false");
     }
     if (!event.target.closest(".subtitle-wrapper")) {
       const subMenu = $("#subtitle-menu");
@@ -2117,14 +2378,17 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     $(".sidebar")?.classList.remove("open");
     if (player) {
-      const opened = ["speed", "subtitle"].find(
+      const opened = ["speed", "quality", "subtitle"].find(
         (name) => !$(`#${name}-menu`)?.hidden,
       );
       closePlaybackMenus();
       if (opened) $(`#${opened}-button`)?.focus();
+      else if ($(".player-primary")?.classList?.contains("pseudo-fullscreen")) {
+        setPseudoFullscreen(false);
+      }
     }
   }
-  const playbackMenu = event.target.closest(".speed-menu, .subtitle-menu");
+  const playbackMenu = event.target.closest(".speed-menu, .quality-menu, .subtitle-menu");
   if (
     playbackMenu &&
     ["ArrowUp", "ArrowDown", "Home", "End", "ArrowLeft", "ArrowRight"].includes(
@@ -2148,10 +2412,11 @@ document.addEventListener("keydown", (event) => {
   }
   const inPopupMenu = Boolean(
     (event.target.closest(".speed-menu") && !$("#speed-menu")?.hidden) ||
+    (event.target.closest(".quality-menu") && !$("#quality-menu")?.hidden) ||
     (event.target.closest(".subtitle-menu") && !$("#subtitle-menu")?.hidden),
   );
   if (isFullscreenPlayer() && !inPopupMenu && isPlayerShortcutKey(event)) {
-    if (document.activeElement && document.fullscreenElement?.contains(document.activeElement)) {
+    if (document.activeElement && activeFullscreenContainer()?.contains?.(document.activeElement)) {
       document.activeElement.blur();
     }
     handlePlayerShortcut(event);

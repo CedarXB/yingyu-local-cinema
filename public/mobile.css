@@ -1,0 +1,649 @@
+/* Dedicated Mobile UI stylesheet (isolated under html.mobile-ui so desktop PC UI stays untouched). */
+
+html.mobile-ui body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: contain;
+}
+
+html.mobile-ui .m-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+html.mobile-ui .m-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  height: calc(56px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 14px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(12, 18, 28, 0.88);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid var(--line);
+}
+
+html.mobile-ui .m-topbar .brand {
+  padding: 0;
+}
+
+html.mobile-ui .m-topbar .brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+html.mobile-ui .m-topbar .brand-name {
+  font-size: 17px;
+}
+
+html.mobile-ui .m-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+html.mobile-ui .m-topbar-actions .icon-button,
+html.mobile-ui .m-player-topbar .icon-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+html.mobile-ui .m-search-bar {
+  position: sticky;
+  top: calc(56px + env(safe-area-inset-top));
+  z-index: 20;
+  padding: 10px 14px 10px;
+  background: rgba(11, 16, 26, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(166, 226, 255, 0.08);
+}
+
+html.mobile-ui .m-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: rgba(25, 36, 52, 0.86);
+  border: 1px solid rgba(166, 226, 255, 0.14);
+  color: var(--ink-soft);
+}
+
+html.mobile-ui .m-search .icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+html.mobile-ui .m-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  outline: none;
+}
+
+html.mobile-ui .m-main {
+  flex: 1 0 auto;
+  padding: 12px 14px calc(86px + env(safe-area-inset-bottom));
+  min-width: 0;
+}
+
+html.mobile-ui .m-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(13, 19, 30, 0.92);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-top: 1px solid rgba(166, 226, 255, 0.14);
+}
+
+html.mobile-ui .m-nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+html.mobile-ui .m-nav-item .icon {
+  width: 21px;
+  height: 21px;
+}
+
+html.mobile-ui .m-nav-item.active {
+  color: #8ce9d7;
+  background: rgba(82, 214, 195, 0.12);
+}
+
+html.mobile-ui .m-nav-count {
+  position: absolute;
+  top: 4px;
+  right: calc(50% - 28px);
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(82, 214, 195, 0.16);
+  color: #8ce9d7;
+  font-size: 10px;
+  line-height: 15px;
+}
+
+html.mobile-ui .m-nav-count:empty {
+  display: none;
+}
+
+/* Mobile library cards & shelves */
+html.mobile-ui .spotlight {
+  border-radius: 14px;
+  margin-top: 2px;
+}
+
+html.mobile-ui .spotlight-inner {
+  min-height: 210px;
+  padding: 18px 16px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+html.mobile-ui .spotlight-art {
+  display: none;
+}
+
+html.mobile-ui .spotlight-title {
+  font-size: 21px;
+}
+
+html.mobile-ui .spotlight-arrows {
+  display: none;
+}
+
+html.mobile-ui .hero {
+  min-height: 300px;
+  border-radius: 14px;
+}
+
+html.mobile-ui .hero-content {
+  padding: 26px 20px;
+}
+
+html.mobile-ui .hero h1 {
+  font-size: 28px;
+}
+
+html.mobile-ui .section-heading {
+  margin-top: 16px;
+  gap: 10px;
+}
+
+html.mobile-ui .section-heading h2 {
+  font-size: 18px;
+}
+
+html.mobile-ui .section-heading h2 small {
+  display: block;
+  margin-left: 0;
+  margin-top: 3px;
+  font-size: 12px;
+}
+
+html.mobile-ui .segmented button {
+  min-width: 38px;
+  min-height: 36px;
+  padding: 6px 8px;
+}
+
+html.mobile-ui .library-shelf h3 {
+  font-size: 16px;
+}
+
+html.mobile-ui .shelf-arrows {
+  display: none !important;
+}
+
+html.mobile-ui .media-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+html.mobile-ui .media-grid.shelf-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  gap: 12px;
+  padding-bottom: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+
+html.mobile-ui .media-grid.shelf-track > .media-card {
+  flex: 0 0 43%;
+  min-width: 144px;
+  max-width: 190px;
+  scroll-snap-align: start;
+}
+
+html.mobile-ui .media-grid.list-view {
+  grid-template-columns: 1fr;
+}
+
+html.mobile-ui .list-view .media-card {
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+}
+
+html.mobile-ui .poster {
+  border-radius: 10px;
+}
+
+html.mobile-ui .media-card h3 {
+  font-size: 13px;
+}
+
+html.mobile-ui .media-card .card-meta {
+  font-size: 11px;
+}
+
+html.mobile-ui .folder-grid {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+html.mobile-ui .folder-card {
+  padding: 12px 14px;
+}
+
+/* Mobile Player Layout */
+html.mobile-ui .m-player-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+html.mobile-ui .m-player-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  height: calc(52px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 10px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(12, 18, 28, 0.9);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--line);
+}
+
+html.mobile-ui .m-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 0 10px 0 6px;
+  border-radius: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.06);
+  flex: 0 0 auto;
+}
+
+html.mobile-ui .m-back-link .icon {
+  width: 18px;
+  height: 18px;
+  transform: rotate(180deg);
+}
+
+html.mobile-ui .m-player-brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+html.mobile-ui .m-player-brand .brand {
+  padding: 0;
+}
+
+html.mobile-ui .m-player-brand .brand-logo {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+
+html.mobile-ui .m-player-brand .brand-name {
+  font-size: 16px;
+}
+
+html.mobile-ui .m-video-path {
+  display: none;
+}
+
+html.mobile-ui .m-player-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+html.mobile-ui .m-player-primary {
+  width: 100%;
+  min-width: 0;
+}
+
+html.mobile-ui .m-video-stage {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 52vh;
+  max-height: 52dvh;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+}
+
+html.mobile-ui .m-player-controls {
+  padding: 10px 12px 12px;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  background: rgba(14, 21, 32, 0.96);
+  /* Clear desktop blur so fixed bottom-sheet menus anchor to the viewport instead of controls. */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid rgba(166, 226, 255, 0.14);
+}
+
+html.mobile-ui .m-seek-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+html.mobile-ui .m-time-label {
+  flex: 0 0 auto;
+  min-width: 42px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+html.mobile-ui strong.m-time-label {
+  color: var(--ink);
+  text-align: left;
+}
+
+html.mobile-ui span.m-time-label {
+  text-align: right;
+}
+
+html.mobile-ui .m-seek-range {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  height: 6px;
+}
+
+html.mobile-ui .m-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
+html.mobile-ui .m-controls-left,
+html.mobile-ui .m-controls-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+html.mobile-ui .m-controls-row .icon-button {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  flex: 0 0 auto;
+}
+
+html.mobile-ui .m-controls-row .icon-button .icon {
+  width: 21px;
+  height: 21px;
+}
+
+html.mobile-ui .m-controls-row [data-action="play"] {
+  background: rgba(82, 214, 195, 0.14);
+  color: #dffbf5;
+}
+
+html.mobile-ui .m-speed-wrapper,
+html.mobile-ui .m-quality-wrapper,
+html.mobile-ui .m-subtitle-wrapper {
+  position: relative;
+  width: auto !important;
+  flex: 0 0 auto;
+}
+
+html.mobile-ui .m-speed-button,
+html.mobile-ui .m-quality-button,
+html.mobile-ui .m-subtitle-button {
+  min-width: 0 !important;
+  height: 38px;
+  padding: 0 9px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+@media (max-width: 375px) {
+  html.mobile-ui .m-controls-row .icon-button {
+    width: 38px;
+    height: 38px;
+  }
+  html.mobile-ui .m-speed-button,
+  html.mobile-ui .m-quality-button,
+  html.mobile-ui .m-subtitle-button {
+    height: 36px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+}
+
+html.mobile-ui .m-popup-menu {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  top: auto;
+  width: auto;
+  max-width: none;
+  max-height: 55vh;
+  max-height: 55dvh;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(18, 27, 40, 0.98);
+  border: 1px solid rgba(166, 226, 255, 0.24);
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.65);
+  z-index: 60;
+}
+
+html.mobile-ui .speed-menu.m-popup-menu {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+html.mobile-ui .m-popup-menu button {
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
+html.mobile-ui .m-player-info {
+  padding: 14px 16px 6px;
+}
+
+html.mobile-ui .m-player-info h1 {
+  font-size: 20px;
+  line-height: 1.3;
+  margin: 0 0 6px;
+}
+
+html.mobile-ui .m-player-subtitle {
+  font-size: 12px;
+}
+
+html.mobile-ui .m-queue {
+  align-self: stretch;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 14px;
+  border-radius: 14px;
+  max-height: none;
+}
+
+html.mobile-ui .m-queue-head {
+  padding: 14px 16px 10px;
+}
+
+html.mobile-ui .m-queue-list {
+  padding: 8px 10px 12px;
+}
+
+html.mobile-ui .m-queue .queue-item {
+  min-height: 52px;
+}
+
+/* Mobile Fullscreen (native :fullscreen OR pseudo-fullscreen) */
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 9999;
+  background: #000;
+  padding: 0;
+  overflow: hidden;
+  display: block;
+}
+
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .m-video-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .m-player-info {
+  display: none;
+}
+
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .fullscreen-clock {
+  display: block;
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 6;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 20px;
+}
+
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .m-player-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  border: 0;
+  padding: 36px max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.45) 60%, transparent);
+}
+
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .m-seek-row {
+  margin-bottom: 10px;
+}
+
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .m-controls-row {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .m-controls-row .icon-button {
+  width: 44px;
+  height: 44px;
+}
+
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .m-speed-button,
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .m-quality-button,
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen) .m-subtitle-button {
+  height: 40px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen).controls-hidden .m-player-controls,
+html.mobile-ui .m-player-primary:is(:fullscreen, :-webkit-full-screen, .pseudo-fullscreen).controls-hidden .fullscreen-clock {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Mobile Dialogs & Settings Drawers */
+html.mobile-ui .drawer {
+  width: 100vw;
+  max-width: 100vw;
+  border-left: 0;
+}
+
+html.mobile-ui .dialog {
+  width: calc(100vw - 24px);
+  max-width: 460px;
+  padding: 20px 18px;
+}
+
+html.mobile-ui .toast {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 28px);
+}
