@@ -149,8 +149,8 @@ function playerTabTitle(item) {
   if (!numericEpisode || !season) return `${episodeTitle} · 映屿`;
   return `${series ? `${series} · ` : ""}${season} · 第 ${Number(item.title)} 集 · 映屿`;
 }
-function brand() {
-  return `<a href="/" class="brand" aria-label="映屿首页"><span class="brand-logo">${icon("play")}</span><span><span class="brand-name">映屿</span><span class="brand-en">YOUR PRIVATE CINEMA</span></span></a>`;
+function brand(compact = false) {
+  return `<a href="/" class="brand" aria-label="映屿首页"><span class="brand-logo">${icon("play")}</span><span class="brand-text"><span class="brand-name">映屿</span>${compact ? "" : '<span class="brand-sub">私人影院</span>'}</span></a>`;
 }
 function iconButton(name, label, action, extra = "") {
   return `<button type="button" class="icon-button ${extra}" aria-label="${esc(label)}" data-action="${action}">${icon(name)}</button>`;
@@ -209,14 +209,13 @@ async function boot() {
   }
 }
 function renderShell() {
-  app.innerHTML = `<div class="shell"><aside class="sidebar" aria-label="主导航">${brand()}<div class="nav-section-label">我的影院 / LIBRARY</div><nav>
+  app.innerHTML = `<div class="shell"><aside class="sidebar" aria-label="主导航">${brand()}<nav class="sidebar-nav">
     <button class="nav-item ${view === "library" ? "active" : ""}" data-view="library">${icon("library")}<span>影片库</span><span class="count" id="nav-count"></span></button>
     <button class="nav-item ${view === "recent" ? "active" : ""}" data-view="recent">${icon("clock")}<span>最近观看</span></button>
     <button class="nav-item ${view === "folders" ? "active" : ""}" data-view="folders">${icon("folder")}<span>文件夹</span></button></nav>
-    <div class="sidebar-bottom"><button class="nav-item" data-action="share">${icon("phone")}<span>在手机上观看</span></button><button class="nav-item" data-action="settings">${icon("settings")}<span>影院设置</span></button>
-    <div class="connection-card"><strong><span class="status-dot"></span><span id="service-state">本地服务已连接</span></strong><span id="scan-state">让好故事，在身边发生。</span></div><div class="sidebar-foot">LOCAL FILES. LIMITLESS STORIES.</div></div></aside>
-    <header class="topbar">${iconButton("menu", "打开导航", "menu", "mobile-menu")}<div class="topbar-title">私人放映室 <span>欢迎回来</span></div><label class="search">${icon("search")}<input id="search" type="search" placeholder="搜索你的影片、剧集…" value="${esc(query)}" aria-label="搜索全部视频"><kbd>/</kbd></label><div class="topbar-actions"><button class="device-link" data-action="share">${icon("phone")}<span>手机访问</span></button>${iconButton("settings", "影院设置", "settings")}<span class="avatar" aria-label="本地影院">映</span></div></header>
-    <main class="main" id="library-main"><div class="loading-skeleton" style="height:390px"></div></main></div>`;
+    <div class="sidebar-bottom"><button class="nav-item" data-action="share">${icon("phone")}<span>手机访问</span></button><button class="nav-item" data-action="settings">${icon("settings")}<span>影院设置</span></button></div></aside>
+    <header class="topbar">${iconButton("menu", "打开导航", "menu", "mobile-menu")}<div class="topbar-context" id="topbar-context">${brand(true)}</div><label class="search">${icon("search")}<input id="search" type="search" placeholder="搜索影片、剧集或年份…" value="${esc(query)}" aria-label="搜索全部视频"><kbd>/</kbd></label><div class="topbar-actions topbar-mobile-actions">${iconButton("share", "手机访问", "share")}${iconButton("settings", "影院设置", "settings")}</div></header>
+    <main class="main" id="library-main"><div class="loading-skeleton" style="height:240px"></div></main></div>`;
   $("#search").addEventListener("input", (event) => {
     clearTimeout(searchTimer);
     query = event.target.value.trim();
@@ -244,15 +243,146 @@ function updateStatus() {
   if (!serverState?.scan) return;
   const scan = serverState.scan;
   if ($("#nav-count")) $("#nav-count").textContent = scan.count || "";
-  if ($("#service-state")) $("#service-state").textContent = "本地服务已连接";
-  if ($("#scan-state"))
-    $("#scan-state").textContent = scan.scanning
-      ? `正在发现视频 · 已找到 ${scan.count || 0} 项`
-      : scan.error
-        ? "资源目录需要检查"
-        : serverState.settings?.mediaRoot
-          ? `${scan.count || 0} 个视频 · 局域网可用`
-          : "让好故事，在身边发生。";
+}
+function buildSpotlightSlides(shelves, items) {
+  const slides = [];
+  const seen = new Set();
+  const seenDirs = new Set();
+  const pushSlide = (slide, dirPath = null) => {
+    if (!slide?.posterUrl || seen.has(slide.key) || (dirPath && seenDirs.has(dirPath)) || slides.length >= 5) return;
+    seen.add(slide.key);
+    if (dirPath) seenDirs.add(dirPath);
+    slides.push(slide);
+  };
+  // 1. Prioritize an in-progress item from shelves or singles
+  const allItems = [
+    ...items,
+    ...shelves.flatMap((shelf) => shelf.entries.map((entry) => entry.item).filter(Boolean)),
+  ];
+  const resuming = allItems.find((item) => {
+    const p = item.progress;
+    return p?.duration > 0 && p.position > 0 && (p.position / p.duration) * 100 <= 98 && item.posterUrl;
+  });
+  if (resuming) {
+    const pct = Math.max(1, Math.min(99, Math.floor((resuming.progress.position / resuming.progress.duration) * 100)));
+    const resumingTopDir = (resuming.directory || "").split("/")[0] || null;
+    pushSlide({
+      key: `item:${resuming.id}`,
+      badge: `继续观看 · ${pct}%`,
+      title: resuming.displayTitle || resuming.title || resuming.name,
+      meta: [resuming.year, formatSize(resuming.size)].filter(Boolean).join(" · "),
+      posterUrl: resuming.posterUrl,
+      href: `/watch?id=${encodeURIComponent(resuming.id)}`,
+      cta: "继续播放",
+      actionIcon: "play",
+    }, resumingTopDir);
+  }
+  // 2. Highlight featured series/collection shelves with artwork
+  for (const shelf of shelves) {
+    const firstArtItem = shelf.entries.map((e) => e.item || e.folder).find((e) => e?.posterUrl);
+    if (!firstArtItem) continue;
+    const label = shelf.kind === "show"
+      ? `剧集 · ${shelf.seasons} 季 ${shelf.count} 集`
+      : `系列 · ${shelf.totalEntries} 部`;
+    pushSlide({
+      key: `dir:${shelf.path}`,
+      badge: label,
+      title: shelfTitle(shelf),
+      meta: shelf.year ? `${shelf.year} · ${shelf.count} 个视频` : `${shelf.count} 个视频`,
+      posterUrl: firstArtItem.posterUrl,
+      directory: shelf.path,
+      cta: "浏览系列",
+      actionIcon: "library",
+    }, shelf.path);
+  }
+  // 3. Fill from standalone films if needed
+  for (const item of allItems) {
+    if (!item.posterUrl) continue;
+    pushSlide({
+      key: `item:${item.id}`,
+      badge: "精选影片",
+      title: item.displayTitle || item.title || item.name,
+      meta: [item.year, formatSize(item.size)].filter(Boolean).join(" · "),
+      posterUrl: item.posterUrl,
+      href: `/watch?id=${encodeURIComponent(item.id)}`,
+      cta: "立即播放",
+      actionIcon: "play",
+    });
+  }
+  return slides;
+}
+function renderSpotlight(slides) {
+  if (!slides.length) return "";
+  const first = slides[0];
+  const actionMarkup = first.href
+    ? `<a class="button primary" href="${esc(first.href)}" target="_blank" rel="noopener">${icon(first.actionIcon)}${esc(first.cta)}</a>`
+    : `<button type="button" class="button primary" data-directory="${esc(first.directory)}">${icon(first.actionIcon)}${esc(first.cta)}</button>`;
+  const controlsMarkup = slides.length > 1
+    ? `<div class="spotlight-nav"><div class="spotlight-dots" role="tablist" aria-label="精选推荐">${slides.map((s, idx) => `<button type="button" class="spotlight-dot${idx === 0 ? " active" : ""}" data-slide="${idx}" aria-label="${esc(s.title)}" aria-selected="${idx === 0}"></button>`).join("")}</div><div class="spotlight-arrows"><button type="button" data-slide-step="-1" aria-label="上一部推荐">${icon("chevron")}</button><button type="button" data-slide-step="1" aria-label="下一部推荐">${icon("chevron")}</button></div></div>`
+    : "";
+  return `<section class="spotlight" aria-label="精选推荐"><div class="spotlight-bg" style="background-image:url('${esc(first.posterUrl)}')"></div><div class="spotlight-inner"><div class="spotlight-copy"><span class="spotlight-badge">${esc(first.badge)}</span><h2 class="spotlight-title">${esc(first.title)}</h2><p class="spotlight-meta">${esc(first.meta)}</p><div class="spotlight-actions">${actionMarkup}${controlsMarkup}</div></div><div class="spotlight-art"><img src="${esc(first.posterUrl)}" alt="${esc(first.title)}" decoding="async"></div></div></section>`;
+}
+let spotlightTimer = null;
+function wireSpotlight(slides) {
+  clearInterval(spotlightTimer);
+  const root = $(".spotlight");
+  if (!root || slides.length <= 1) return;
+  let currentIndex = 0;
+  const showSlide = (nextIndex) => {
+    currentIndex = (nextIndex + slides.length) % slides.length;
+    const slide = slides[currentIndex];
+    const bg = $(".spotlight-bg", root);
+    if (bg) bg.style.backgroundImage = `url('${slide.posterUrl.replace(/'/g, "\\'")}')`;
+    $(".spotlight-badge", root).textContent = slide.badge;
+    $(".spotlight-title", root).textContent = slide.title;
+    $(".spotlight-meta", root).textContent = slide.meta;
+    const img = $(".spotlight-art img", root);
+    if (img) {
+      img.src = slide.posterUrl;
+      img.alt = slide.title;
+    }
+    const actions = $(".spotlight-actions", root);
+    const oldTrigger = actions.firstElementChild;
+    const nextTrigger = document.createElement(slide.href ? "a" : "button");
+    nextTrigger.className = "button primary";
+    if (slide.href) {
+      nextTrigger.href = slide.href;
+      nextTrigger.target = "_blank";
+      nextTrigger.rel = "noopener";
+    } else {
+      nextTrigger.type = "button";
+      nextTrigger.dataset.directory = slide.directory;
+      nextTrigger.addEventListener("click", () => {
+        saveLocation();
+        directory = slide.directory;
+        query = "";
+        page = 1;
+        if ($("#search")) $("#search").value = "";
+        saveLocation(true);
+        loadLibrary();
+      });
+    }
+    nextTrigger.innerHTML = `${icon(slide.actionIcon)}${esc(slide.cta)}`;
+    oldTrigger.replaceWith(nextTrigger);
+    $$(".spotlight-dot", root).forEach((dot, idx) => {
+      const active = idx === currentIndex;
+      dot.classList.toggle("active", active);
+      dot.setAttribute("aria-selected", String(active));
+    });
+  };
+  $$("[data-slide]", root).forEach((dot) =>
+    dot.addEventListener("click", () => showSlide(Number(dot.dataset.slide))),
+  );
+  $$("[data-slide-step]", root).forEach((btn) =>
+    btn.addEventListener("click", () => showSlide(currentIndex + Number(btn.dataset.slideStep))),
+  );
+  spotlightTimer = setInterval(() => {
+    if (!root.isConnected) {
+      clearInterval(spotlightTimer);
+      return;
+    }
+    if (!root.matches(":hover, :focus-within")) showSlide(currentIndex + 1);
+  }, 7500);
 }
 async function loadLibrary(scroll = true, append = false) {
   const sequence = ++loadSequence;
@@ -327,8 +457,11 @@ function renderLibrary() {
           : `${i ? icon("chevron") : ""}<button type="button" data-directory="${esc(b.path)}">${esc(b.name)}</button>`
       ).join("")}</nav>`
     : "";
+  const seriesJump = home && shelves.length
+    ? `<div class="series-jump-wrapper"><button type="button" class="series-jump-btn" id="series-jump-btn" aria-expanded="false" aria-controls="series-jump-menu">全部系列 <span>${shelves.length}</span>${icon("chevron")}</button><div class="series-jump-menu" id="series-jump-menu" hidden>${shelves.map((shelf, i) => `<button type="button" data-shelf-target="library-shelf-${i}"><strong>${esc(shelfTitle(shelf))}</strong><small>${shelf.kind === "show" ? `${shelf.seasons} 季` : `${shelf.totalEntries} 部`}</small></button>`).join("")}${items.length ? '<button type="button" data-shelf-target="single-films"><strong>单片与散片</strong><small>' + libraryData.total + '</small></button>' : ""}</div></div>`
+    : "";
   const headingActions = configured && (items.length || dirs.length || shelves.length || !home)
-    ? `<div class="heading-actions"><div class="segmented" aria-label="显示方式"><button class="${layout === "grid" ? "active" : ""}" data-layout="grid" aria-label="网格视图">${icon("library")}</button><button class="${layout === "list" ? "active" : ""}" data-layout="list" aria-label="列表视图">${icon("list")}</button></div>${iconButton("refresh", "刷新资源索引", "refresh")}</div>`
+    ? `<div class="heading-actions">${seriesJump}<div class="segmented" aria-label="显示方式"><button class="${layout === "grid" ? "active" : ""}" data-layout="grid" aria-label="网格视图">${icon("library")}</button><button class="${layout === "list" ? "active" : ""}" data-layout="list" aria-label="列表视图">${icon("list")}</button></div>${iconButton("refresh", "刷新资源索引", "refresh")}</div>`
     : configured ? `<div class="heading-actions">${iconButton("refresh", "刷新资源索引", "refresh")}</div>` : "";
   const loadMore = items.length < libraryData.total
     ? '<button class="button secondary load-more" data-action="more">加载更多视频</button>' : "";
@@ -336,11 +469,10 @@ function renderLibrary() {
   const films = items.map((item, i) => mediaCard(item, i, i < 12)).join("");
   let content;
   if (home && (dirs.length || items.length)) {
-    const shelfIndex = shelves.length ? `<nav class="shelf-index" aria-label="跳到系列">${shelves.map((shelf,i) => `<button type="button" data-shelf-target="library-shelf-${i}">${esc(shelfTitle(shelf))}</button>`).join("")}${items.length ? '<button type="button" data-shelf-target="single-films">单片与散片</button>' : ""}</nav>` : "";
     const rows = shelves.length ? shelves.map((shelf,i) => libraryShelf(shelf,i,gridClass)).join("") :
       dirs.length ? `<section class="library-shelf" aria-labelledby="series-heading"><h3 id="series-heading">系列与剧集 <small>${dirs.length}</small></h3><div class="media-grid series-grid ${gridClass}">${dirs.map((dir, i) => collectionCard(dir, i, i < 12)).join("")}</div></section>` : "";
     const singles = items.length ? `<section class="library-shelf" id="single-films" aria-labelledby="films-heading" tabindex="-1"><h3 id="films-heading">单片与散片 <small>${libraryData.total}</small></h3><div class="media-grid film-shelf ${gridClass}">${films}</div>${loadMore}</section>` : "";
-    content = `${shelfIndex}${rows}${singles}`;
+    content = `${rows}${singles}`;
   } else if (grouped && (dirs.length || items.length)) {
     const label = kind === "show" ? "按季浏览" : kind === "season" ? "本季剧集" : kind === "versions" ? "选择视频版本" : "系列内的影片";
     const groups = dirs.map((dir, i) => collectionCard(dir, i, i < 12)).join("");
@@ -356,11 +488,29 @@ function renderLibrary() {
         : empty;
     content = `${folderSection}${mediaSection}`;
   }
+  const spotlightSlides = home && configured ? buildSpotlightSlides(shelves, items) : [];
   const hero = !configured && home
-    ? `<section class="hero"><div class="hero-image"></div><div class="hero-content"><div class="eyebrow"><i></i>映屿 · 本地影院</div><h1>你的本地影片库</h1><p>添加视频目录，按系列、季度和单片浏览。</p><div class="hero-actions"><button class="button primary" data-action="settings">${icon("folder")}添加视频目录</button></div></div></section>`
-    : "";
+    ? `<section class="hero"><div class="hero-image"></div><div class="hero-content"><div class="eyebrow"><i></i>映屿 · 私人影院</div><h1>你的本地影片库</h1><p>添加视频目录，按系列、季度和单片浏览。</p><div class="hero-actions"><button class="button primary" data-action="settings">${icon("folder")}添加视频目录</button></div></div></section>`
+    : renderSpotlight(spotlightSlides);
   $("#library-main").innerHTML =
-    `${hero}${serverState.scan?.error ? `<div class="error-banner" style="margin-top:20px">${icon("folder")}${esc(serverState.scan.error)}</div>` : ""}${breadcrumbs}<section id="collection"><div class="section-heading library-heading"><div><h2>${esc(heading)}<small>${esc(countText)}</small></h2></div>${headingActions}</div>${configured || !home ? content : ""}</section><footer class="library-footer"><span>${icon("shield")}本地存储</span><span>映屿 YINGYU</span></footer>`;
+    `${hero}${serverState.scan?.error ? `<div class="error-banner" style="margin-top:20px">${icon("folder")}${esc(serverState.scan.error)}</div>` : ""}${breadcrumbs}<section id="collection"><div class="section-heading library-heading"><div><h2>${esc(heading)}<small>${esc(countText)}</small></h2></div>${headingActions}</div>${configured || !home ? content : ""}</section>`;
+  wireSpotlight(spotlightSlides);
+  const jumpBtn = $("#series-jump-btn"), jumpMenu = $("#series-jump-menu");
+  if (jumpBtn && jumpMenu) {
+    jumpBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const open = jumpMenu.hidden;
+      jumpMenu.hidden = !open;
+      jumpBtn.setAttribute("aria-expanded", String(open));
+    });
+    document.addEventListener("click", (event) => {
+      if (!jumpMenu.isConnected) return;
+      if (!jumpMenu.hidden && !event.target.closest(".series-jump-wrapper")) {
+        jumpMenu.hidden = true;
+        jumpBtn.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
   $$("[data-directory]").forEach((button) =>
     button.addEventListener("click", () => {
       saveLocation();
@@ -407,6 +557,11 @@ function wireShelfScrolling() {
   for (const button of $$("[data-shelf-target]")) {
     button.onclick = () => {
       const shelf = document.getElementById(button.dataset.shelfTarget);
+      const jumpMenu = $("#series-jump-menu"), jumpBtn = $("#series-jump-btn");
+      if (jumpMenu && jumpBtn) {
+        jumpMenu.hidden = true;
+        jumpBtn.setAttribute("aria-expanded", "false");
+      }
       shelf?.scrollIntoView({block:"start"});
       shelf?.focus({preventScroll:true});
     };
@@ -632,7 +787,7 @@ async function showSettings() {
   }
   const s = serverState.settings;
   openOverlay(
-    `<section class="drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title"><header class="drawer-head"><div><h2 id="settings-title">影院设置</h2><p>MAKE IT YOUR OWN</p></div>${iconButton("close", "关闭设置", "close-overlay")}</header><div class="drawer-body"><form id="settings-form"><section class="settings-section"><div class="section-label">${icon("folder")}资源与访问</div><label class="field"><span>视频根目录</span><input class="text-input" name="mediaRoot" value="${esc(s.mediaRoot)}" placeholder="例如 D:\\视频" autocomplete="off"><small>输入运行服务的电脑上的目录路径。手机提交的路径也指向这台电脑。</small></label><label class="field"><span>最新端口</span><input class="text-input" name="port" type="number" min="1" max="65535" step="1" value="${s.port}" required inputmode="numeric"></label><div class="readonly-row"><span>本次启动端口</span><strong>${serverState.startupPort}</strong></div><div class="readonly-row"><span>当前可访问端口</span><strong>${serverState.activePorts.join("、")}</strong></div><div class="readonly-row"><span>重启后使用端口</span><strong id="restart-port">${s.port}</strong></div><div id="settings-error" class="inline-error" role="alert"></div><button class="button primary settings-save" type="submit">保存并应用 ${icon("arrow")}</button><p class="help-text">目录与端口统一保存；端口变更后将前往新地址。</p></section></form><section class="settings-section"><div class="section-label">${icon("drive")}缓存管理</div><div class="toggle-row"><div><h3>开启缓存</h3><p>记录观看进度，下次打开直接续播</p></div><button class="switch" id="cache-switch" type="button" role="switch" aria-checked="${s.cacheEnabled}" aria-label="开启缓存"></button></div><p class="help-text">关闭后将不再保存观看记录；视频原文件始终保留。</p><div class="cache-clean"><span>为下一场放映，留一点空间</span><button type="button" class="button secondary" id="clear-cache">清理缓存</button></div><div id="cache-message" class="inline-success" role="status"></div></section><section class="settings-section"><div class="section-label">${icon("film")}播放能力</div><p class="help-text">优先保留原画，通过兼容流处理封装和音频；不支持源编码时明确提示设备兼容限制，不自动降低画质。原文件不会改变。字幕独立显示，视频保留原始编码与分辨率。</p></section></div><footer class="drawer-foot">${icon("shield")}所有视频保留在原目录，不上传、不复制</footer></section>`,
+    `<section class="drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title"><header class="drawer-head"><div><h2 id="settings-title">影院设置</h2></div>${iconButton("close", "关闭设置", "close-overlay")}</header><div class="drawer-body"><form id="settings-form"><section class="settings-section"><div class="section-label">${icon("folder")}片库与服务</div><label class="field"><span>视频目录</span><input class="text-input" name="mediaRoot" value="${esc(s.mediaRoot)}" placeholder="例如 D:\\视频" autocomplete="off"><small>填写电脑本地的影视文件夹路径。</small></label><label class="field"><span>服务端口</span><input class="text-input" name="port" type="number" min="1" max="65535" step="1" value="${s.port}" required inputmode="numeric"><small>修改端口保存后将自动打开新地址。</small></label><div id="settings-error" class="inline-error" role="alert"></div><button class="button primary settings-save" type="submit">保存并应用 ${icon("arrow")}</button></section></form><section class="settings-section"><div class="section-label">${icon("drive")}观看记录与缓存</div><div class="toggle-row"><div><h3>开启缓存</h3><p>记录观看进度，下次打开直接续播</p></div><button class="switch" id="cache-switch" type="button" role="switch" aria-checked="${s.cacheEnabled}" aria-label="开启缓存"></button></div><p class="help-text">关闭后将不再保存观看记录；视频原文件始终保留。</p><div class="cache-clean"><span>清理临时数据与不再使用的缓存</span><button type="button" class="button secondary" id="clear-cache">清理缓存</button></div><div id="cache-message" class="inline-success" role="status"></div></section></div></section>`,
   );
   $("#settings-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -674,9 +829,6 @@ async function showSettings() {
       button.disabled = false;
       button.innerHTML = `保存并应用 ${icon("arrow")}`;
     }
-  });
-  $("[name=port]").addEventListener("input", (event) => {
-    $("#restart-port").textContent = event.target.value || "—";
   });
   $("#cache-switch").addEventListener("click", async (event) => {
     const button = event.currentTarget;
@@ -761,7 +913,7 @@ async function renderPlayer(id) {
   };
   document.title = playerTabTitle(data.item);
   const dirLabel = playerDirectoryLabel(data.item);
-  app.innerHTML = `<div class="player-shell"><header class="player-topbar"><div class="player-topbar-left">${brand()}<span class="video-path" id="video-path" title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</span></div><div class="topbar-actions"><a class="button secondary" href="/">${icon("library")}视频库</a>${iconButton("settings", "影院设置", "settings")}</div></header><main class="player-layout"><div class="player-primary"><div class="video-stage"><video id="video" playsinline webkit-playsinline preload="metadata" disablepictureinpicture></video><div class="player-message" id="player-message" data-state="loading">${LOADING_MARKUP}</div></div><div class="fullscreen-clock" id="fullscreen-clock" aria-hidden="true"></div><div class="player-controls"><label class="sr-only" for="seek">播放进度</label><input class="range" id="seek" type="range" min="0" max="1000" value="0" step="any" aria-label="播放进度"><div class="controls-row">${iconButton("previous", "上一项", "previous")}${iconButton("play", "播放", "play")}${iconButton("next", "下一项", "next")}<span class="time-display"><strong id="current-time">00:00</strong> / <span id="duration">00:00</span></span><span class="controls-spacer"></span>${iconButton("volume", "静音", "mute")}<input class="range volume-range" id="volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="音量"><div class="speed-wrapper"><button class="speed-button" id="speed-button" aria-label="播放速度" aria-expanded="false" aria-controls="speed-menu">1.0×</button><div class="speed-menu" id="speed-menu" role="group" aria-label="播放速度选项" hidden>${speeds.map((s) => `<button data-speed="${s}" class="${s === 1 ? "selected" : ""}" aria-pressed="${s === 1}">${speedLabel(s)}</button>`).join("")}</div></div><div class="subtitle-wrapper" hidden><button class="subtitle-button" id="subtitle-button" aria-label="字幕" aria-expanded="false" aria-controls="subtitle-menu">字幕关闭</button><div class="subtitle-menu" id="subtitle-menu" role="group" aria-label="字幕选项" hidden></div></div>${iconButton("list", "收起播放列表", "queue")}${iconButton("fullscreen", "全屏", "fullscreen")}</div></div><div class="player-info"><h1 id="video-title">${esc(data.item.displayTitle || data.item.title || data.item.name)}</h1><div class="player-subtitle"><span id="video-details">${esc(data.item.extension?.toUpperCase() || "")} · ${formatSize(data.item.size)}</span><span>独立播放会话</span></div></div><div class="keyboard-help"><span><kbd>Space</kbd>播放 / 暂停</span><span><kbd>← →</kbd>快退 / 快进</span><span><kbd>↑ ↓</kbd>音量</span><span><kbd>F</kbd>全屏</span><span><kbd>M</kbd>静音</span></div></div><aside class="queue"><div class="queue-head"><div class="queue-title">播放列表 <span>${player.queue.length} 个视频</span></div><p title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</p></div><div class="queue-list" id="queue-list"></div></aside></main></div>`;
+  app.innerHTML = `<div class="player-shell"><header class="player-topbar"><div class="player-topbar-left">${brand(true)}<span class="video-path" id="video-path" title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</span></div><div class="topbar-actions"><a class="button secondary" href="/">${icon("library")}视频库</a>${iconButton("settings", "影院设置", "settings")}</div></header><main class="player-layout"><div class="player-primary"><div class="video-stage"><video id="video" playsinline webkit-playsinline preload="metadata" disablepictureinpicture></video><div class="player-message" id="player-message" data-state="loading">${LOADING_MARKUP}</div></div><div class="fullscreen-clock" id="fullscreen-clock" aria-hidden="true"></div><div class="player-controls"><label class="sr-only" for="seek">播放进度</label><input class="range" id="seek" type="range" min="0" max="1000" value="0" step="any" aria-label="播放进度"><div class="controls-row">${iconButton("previous", "上一项", "previous")}${iconButton("play", "播放", "play")}${iconButton("next", "下一项", "next")}<span class="time-display"><strong id="current-time">00:00</strong> / <span id="duration">00:00</span></span><span class="controls-spacer"></span>${iconButton("volume", "静音", "mute")}<input class="range volume-range" id="volume" type="range" min="0" max="1" value="1" step="0.05" aria-label="音量"><div class="speed-wrapper"><button class="speed-button" id="speed-button" aria-label="播放速度" aria-expanded="false" aria-controls="speed-menu">1.0×</button><div class="speed-menu" id="speed-menu" role="group" aria-label="播放速度选项" hidden>${speeds.map((s) => `<button data-speed="${s}" class="${s === 1 ? "selected" : ""}" aria-pressed="${s === 1}">${speedLabel(s)}</button>`).join("")}</div></div><div class="subtitle-wrapper" hidden><button class="subtitle-button" id="subtitle-button" aria-label="字幕" aria-expanded="false" aria-controls="subtitle-menu">字幕关闭</button><div class="subtitle-menu" id="subtitle-menu" role="group" aria-label="字幕选项" hidden></div></div>${iconButton("list", "收起播放列表", "queue")}${iconButton("fullscreen", "全屏", "fullscreen")}</div></div><div class="player-info"><h1 id="video-title">${esc(data.item.displayTitle || data.item.title || data.item.name)}</h1><div class="player-subtitle"><span id="video-details">${esc(data.item.extension?.toUpperCase() || "")} · ${formatSize(data.item.size)}</span></div></div><div class="keyboard-help"><span><kbd>Space</kbd>播放 / 暂停</span><span><kbd>← →</kbd>快退 / 快进</span><span><kbd>↑ ↓</kbd>音量</span><span><kbd>F</kbd>全屏</span><span><kbd>M</kbd>静音</span></div></div><aside class="queue"><div class="queue-head"><div class="queue-title">播放列表 <span>${player.queue.length} 个视频</span></div><p title="${esc(data.item.directory || "视频库")}">${esc(dirLabel)}</p></div><div class="queue-list" id="queue-list"></div></aside></main></div>`;
   renderQueue();
   wirePlayer();
   setVideo(data.item);
@@ -812,10 +964,9 @@ function renderPlaybackDetails(stream) {
   ];
   const output = stream?.output;
   if (output?.width > 0 && output?.height > 0) {
-    let target = `${stream.videoMode === "copy" ? "原始" : "目标"} ${output.width} × ${output.height}`;
+    details.push(`${output.width} × ${output.height}`);
     if (output.maxVideoBitrate > 0)
-      target += ` · ${stream.videoMode === "copy" ? "源码率 " : "≤"}${(output.maxVideoBitrate / 1000000).toFixed(2).replace(/\.?0+$/, "")} Mbps`;
-    details.push(target);
+      details.push(`${(output.maxVideoBitrate / 1000000).toFixed(1).replace(/\.0$/, "")} Mbps`);
   }
   $("#video-details").textContent = details.join(" · ");
 }
