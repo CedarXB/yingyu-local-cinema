@@ -1227,23 +1227,25 @@ export class MediaPipeline {
         .map((session) => this.stop(session.token)),
     );
   }
-  async artworkThumbnail(sourcePath, stat) {
-    if (
-      this.closed ||
-      !this.cacheEnabled() ||
-      !this.tools.ffmpeg ||
-      !stat ||
-      stat.size <= this.artworkThumbnailMinBytes
-    ) {
-      return null;
-    }
-    const key = crypto
+  artworkKey(sourcePath, stat) {
+    return crypto
       .createHash("sha256")
       .update(
         `${sourcePath}|${stat.size}|${Math.trunc(stat.mtimeMs)}|w${this.artworkMaxWidth}`,
       )
       .digest("hex")
       .slice(0, 24);
+  }
+  async artworkThumbnail(sourcePath, stat) {
+    if (
+      this.closed ||
+      !this.tools.ffmpeg ||
+      !stat ||
+      stat.size <= this.artworkThumbnailMinBytes
+    ) {
+      return null;
+    }
+    const key = this.artworkKey(sourcePath, stat);
     const target = path.join(this.artworkRoot, `${key}.jpg`);
     try {
       const cached = await fsp.stat(target);
@@ -1289,7 +1291,7 @@ export class MediaPipeline {
     }
   }
   async buildArtworkThumbnail({ key, target, sourcePath, sourceSize, generation }) {
-    if (this.closed || generation !== this.artworkGeneration || !this.cacheEnabled()) {
+    if (this.closed || generation !== this.artworkGeneration) {
       return null;
     }
     await fsp.mkdir(this.artworkRoot, { recursive: true });
@@ -1335,7 +1337,7 @@ export class MediaPipeline {
           code === 0 ? finish(null) : finish(new Error(`ffmpeg exit ${code}`));
         });
       });
-      if (this.closed || generation !== this.artworkGeneration || !this.cacheEnabled()) {
+      if (this.closed || generation !== this.artworkGeneration) {
         await fsp.rm(temp, { force: true }).catch(() => {});
         return null;
       }
@@ -1356,23 +1358,50 @@ export class MediaPipeline {
       return null;
     }
   }
-  async clearCache() {
+  async pruneArtworkCache(validKeys) {
+    if (!(validKeys instanceof Set)) return 0;
+    let entries;
+    try {
+      entries = await fsp.readdir(this.artworkRoot, { withFileTypes: true });
+    } catch (error) {
+      if (error.code === "ENOENT") return 0;
+      throw error;
+    }
+    let removed = 0;
+    let remaining = 0;
+    for (const entry of entries) {
+      const fullPath = path.join(this.artworkRoot, entry.name);
+      const match = /^([a-f0-9]{24})\.jpg$/.exec(entry.name);
+      if (entry.isFile() && match && validKeys.has(match[1])) {
+        remaining++;
+        continue;
+      }
+      await fsp.rm(fullPath, { recursive: true, force: true }).catch(() => {});
+      removed++;
+    }
+    if (remaining === 0) {
+      await fsp.rmdir(this.artworkRoot).catch(() => {});
+    }
+    return removed;
+  }
+  async clearCache({ validArtworkKeys = null } = {}) {
     this.probes.clear();
     this.subtitles.clear();
     this.subtitleBytes = 0;
     this.subtitleGeneration++;
-    this.artworkGeneration++;
-    for (const child of this.artworkChildren) child.kill();
     let deferred = 0;
     for (const session of this.sessions.values()) {
       session.deferred = true;
       deferred++;
     }
     await this.cleanup;
-    await Promise.allSettled([...this.pendingArtwork.values()]);
-    await fsp.rm(this.artworkRoot, { recursive: true, force: true }).catch(() => {});
+    let artworkRemoved = 0;
+    if (validArtworkKeys instanceof Set) {
+      await Promise.allSettled([...this.pendingArtwork.values()]);
+      artworkRemoved = await this.pruneArtworkCache(validArtworkKeys);
+    }
     await this.removeOrphans();
-    return { deferred };
+    return { deferred, artworkRemoved };
   }
   async close() {
     this.closed = true;

@@ -229,12 +229,49 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     try { watcher = fs.watch(rootReal,{recursive:true},() => { clearTimeout(watchTimer); watchTimer = setTimeout(() => scanRoot().catch(console.error),750); watchTimer.unref(); }); watcher.on('error',() => { scan.error = '目录监听已停止，请使用刷新重新扫描'; }); }
     catch { scan.error = '自动监听不可用，请使用刷新更新视频库'; }
   }
-  async function clearCache() {
+  async function collectValidArtworkKeys() {
+    if (!settings.mediaRoot) return new Set();
+    if (!rootReal) return null;
+    const validKeys = new Set();
+    const posterChecks = new Map();
+    const resolvePosterKey = (posterPath) => {
+      if (posterChecks.has(posterPath)) return posterChecks.get(posterPath);
+      const task = (async () => {
+        try {
+          const actual = await fsp.realpath(posterPath);
+          if (!within(rootReal, actual) || !IMAGE_TYPES.has(path.extname(actual).toLowerCase())) return null;
+          const stat = await fsp.stat(actual);
+          return stat.isFile() ? mediaPipeline.artworkKey(actual, stat) : null;
+        } catch {
+          return null;
+        }
+      })();
+      posterChecks.set(posterPath, task);
+      return task;
+    };
+    for (const item of index.values()) {
+      if (!item.poster) continue;
+      try {
+        const videoStat = await fsp.stat(item.absolute);
+        if (!videoStat.isFile()) continue;
+      } catch {
+        continue;
+      }
+      const key = await resolvePosterKey(item.poster);
+      if (key) validKeys.add(key);
+    }
+    return validKeys;
+  }
+  async function clearCache({pruneArtwork = true} = {}) {
     clearTimeout(progressTimer); progressTimer = null; history = {};
     // Only derived cache files are removed; original media and active streams stay untouched.
     await fsp.rm(progressFile, {force:true});
-    const {deferred} = await mediaPipeline.clearCache();
-    return {cleared:true,deferred,message:deferred ? `缓存已清理，${deferred} 个活动兼容流将在使用结束后释放` : '观看记录缓存已清理，活动播放保持不变'};
+    const validArtworkKeys = pruneArtwork ? await collectValidArtworkKeys() : null;
+    const {deferred, artworkRemoved = 0} = await mediaPipeline.clearCache({validArtworkKeys});
+    const parts = ['观看记录缓存已清理'];
+    if (pruneArtwork) parts.push(artworkRemoved ? `已清理 ${artworkRemoved} 个失效海报缩略图` : '有效海报缩略图已保留');
+    parts.push(deferred ? `${deferred} 个活动兼容流将在使用结束后释放` : '活动播放保持不变');
+    return {cleared:true,deferred,artworkRemoved,message:parts.join('，')};
   }
   function stopListener(port) {
     const server = servers.get(port); if (!server) return;
@@ -265,7 +302,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     catch { if (newListener) stopListener(next.port); throw httpError(500,'配置无法保存，原目录与端口已保留'); }
     const previous = settings; settings = next;
     for (const port of servers.keys()) if (port !== startupPort && port !== settings.port) stopListener(port);
-    if (previous.cacheEnabled && !settings.cacheEnabled) await clearCache();
+    if (previous.cacheEnabled && !settings.cacheEnabled) await clearCache({pruneArtwork:false});
     if (previous.mediaRoot !== settings.mediaRoot) { watcher?.close(); index = new Map(); directories = new Map(); await scanRoot(); installWatcher(); }
     await writeInstanceInfo().catch(error => console.warn('运行实例记录保存失败',error.message));
     let url = new URL(`http://${req.headers.host}`);
@@ -399,7 +436,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
         const stream = resource.handle.createReadStream({...(range || {}),autoClose:false}); stream.on('error',()=>{ release(); res.destroy(); }); res.once('close',()=>stream.destroy()); stream.pipe(res); return;
       }
       if (route === '/api/settings' && req.method === 'POST') { const input = await bodyJSON(req); return json(res,200,await serial(() => applySettings(input,req))); }
-      if (route === '/api/cache/clear' && req.method === 'POST') return json(res,200,await serial(clearCache));
+      if (route === '/api/cache/clear' && req.method === 'POST') return json(res,200,await serial(() => clearCache({pruneArtwork:true})));
       if (route === '/api/refresh' && req.method === 'POST') { await scanRoot(); installWatcher(); return json(res,200,state(req)); }
       if (route === '/api/library' && req.method === 'GET') {
         const directory = url.searchParams.get('directory') || '', q = (url.searchParams.get('q') || '').trim().toLowerCase();

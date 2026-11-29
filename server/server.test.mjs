@@ -483,34 +483,47 @@ test('sameProjectRoot matches Windows drive letter and path casing insensitively
   assert.equal(sameProjectRoot(null,'E:\\projects\\本地网页播放器','win32'),false);
 });
 
-test('artwork endpoint sets immutable cache headers, handles 304, and caches resized thumbnails without altering source posters',async t=>{
+test('artwork endpoint sets immutable cache headers, handles 304, caches resized thumbnails independent of progress cache, and prunes only stale thumbnails',async t=>{
   const tools=resolveMediaTools(process.cwd());
   const {root,media,origin,call}=await fixture(t,'127.0.0.1',{mediaPipelineOptions:{ffmpegPath:tools.ffmpeg,ffprobePath:tools.ffprobe,artworkThumbnailMinBytes:4096}});
   const filmDir=path.join(media,'测试大图');
+  const orphanDir=path.join(media,'已删影片');
   await fs.mkdir(filmDir,{recursive:true});
-  await fs.writeFile(path.join(filmDir,'movie.mp4'),'video');
+  await fs.mkdir(orphanDir,{recursive:true});
+  const videoFile=path.join(filmDir,'movie.mp4');
+  const orphanVideo=path.join(orphanDir,'gone.mp4');
+  await fs.writeFile(videoFile,'video');
+  await fs.writeFile(orphanVideo,'video');
   const posterFile=path.join(filmDir,'poster.jpg');
+  const orphanPoster=path.join(orphanDir,'poster.jpg');
   if (tools.ffmpeg) {
     await execFileAsync(tools.ffmpeg,['-hide_banner','-nostdin','-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=1200x1800:rate=1','-frames:v','1','-q:v','1',posterFile]);
+    await execFileAsync(tools.ffmpeg,['-hide_banner','-nostdin','-loglevel','error','-y','-f','lavfi','-i','testsrc2=size=900x1350:rate=1','-frames:v','1','-q:v','1',orphanPoster]);
   } else {
     await fs.writeFile(posterFile,Buffer.alloc(8192,1));
+    await fs.writeFile(orphanPoster,Buffer.alloc(8192,2));
   }
   const sourceStat=await fs.stat(posterFile);
-  await call('/api/settings',{mediaRoot:media});
+  await call('/api/settings',{mediaRoot:media,cacheEnabled:false});
   const list=(await call('/api/library?grouped=true')).body;
   const item=list.items.find(entry=>entry.name==='movie.mp4');
+  const orphanItem=list.items.find(entry=>entry.name==='gone.mp4');
   assert.ok(item?.posterUrl?.includes('?v='));
 
+  // Thumbnail is generated and cached even when cacheEnabled is false
   const first=await fetch(origin+item.posterUrl);
   assert.equal(first.status,200);
   assert.equal(first.headers.get('cache-control'),'private, max-age=31536000, immutable');
   const etag=first.headers.get('etag');
   assert.ok(etag);
   const body=Buffer.from(await first.arrayBuffer());
+  const orphanResp=await fetch(origin+orphanItem.posterUrl);
+  assert.equal(orphanResp.status,200);
+
   if (tools.ffmpeg) {
     assert.ok(body.length > 0 && body.length < sourceStat.size);
     const cacheFiles=await fs.readdir(path.join(root,'cache','artwork'));
-    assert.equal(cacheFiles.length,1);
+    assert.equal(cacheFiles.length,2);
   }
   assert.equal((await fs.stat(posterFile)).size,sourceStat.size);
 
@@ -521,6 +534,33 @@ test('artwork endpoint sets immutable cache headers, handles 304, and caches res
   assert.equal(unversioned.status,200);
   assert.equal(unversioned.headers.get('cache-control'),'private, no-cache');
 
+  // Toggling cacheEnabled true -> false keeps valid artwork thumbnails untouched
+  await call('/api/settings',{cacheEnabled:true});
+  await call('/api/progress',{id:item.id,position:12,duration:100});
+  await call('/api/settings',{cacheEnabled:false});
+  if (tools.ffmpeg) {
+    assert.equal((await fs.readdir(path.join(root,'cache','artwork'))).length,2);
+  }
+
+  // Clearing cache keeps thumbnails whose video & poster still exist, and removes only those missing a video or poster
   await call('/api/cache/clear',{});
-  await assert.rejects(fs.access(path.join(root,'cache','artwork')),{code:'ENOENT'});
+  if (tools.ffmpeg) {
+    assert.equal((await fs.readdir(path.join(root,'cache','artwork'))).length,2);
+  }
+
+  // Delete video file while leaving orphanPoster on disk -> clearing cache must remove its stale thumbnail
+  await fs.rm(orphanVideo);
+  const cleared=await call('/api/cache/clear',{});
+  if (tools.ffmpeg) {
+    assert.equal(cleared.body.artworkRemoved,1);
+    assert.equal((await fs.readdir(path.join(root,'cache','artwork'))).length,1);
+  }
+
+  // Delete remaining poster source -> clearing cache removes remaining thumbnail
+  await fs.rm(posterFile);
+  const clearedAll=await call('/api/cache/clear',{});
+  if (tools.ffmpeg) {
+    assert.equal(clearedAll.body.artworkRemoved,1);
+    await assert.rejects(fs.access(path.join(root,'cache','artwork')),{code:'ENOENT'});
+  }
 });

@@ -13,7 +13,7 @@
 - **更新日志**：新增 [`CHANGELOG.md`](CHANGELOG.md)，记录各版本变更内容。
 
 ### 变更（Changed）
-- **海报加载与缓存优化**：为 `/api/artwork/` 增加文件版本指纹、`ETag`/`304` 协商缓存与浏览器强缓存，对大于 `120 KB` 的海报在不修改原盘文件的前提下按需在 `cache/artwork/` 生成 `480px` 宽轻量缩略图缓存，并优先加载首屏海报。
+- **海报加载与缓存优化**：为 `/api/artwork/` 增加文件版本指纹、`ETag`/`304` 协商缓存与浏览器强缓存，无论是否开启观看记录缓存都会自动在 `cache/artwork/` 为大于 `120 KB` 的海报生成 `480px` 宽轻量缩略图缓存（不改原盘文件），主动点击“清理缓存”时仅清理对应海报或视频已不存在的失效缩略图；前端同步优先加载首屏海报。
 - **Windows 路径大小写兼容**：修复 `server/launch.mjs` 与 `server/stop.mjs` 在 Windows 盘符大小写不一致时无法复用或关闭运行中实例的问题。
 - **发布打包与文档**：更新 `scripts/package-release.ps1`、`scripts/portable-readme.txt` 与 [`README.md`](README.md)，将 `启动播放器.exe` 纳入 Windows 便携发行包并补充快捷方式与更新日志说明。
 
