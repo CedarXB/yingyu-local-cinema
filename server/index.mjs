@@ -268,10 +268,7 @@ export async function createApplication({projectRoot = PROJECT_ROOT, host = '0.0
     await fsp.rm(progressFile, {force:true});
     const validArtworkKeys = pruneArtwork ? await collectValidArtworkKeys() : null;
     const {deferred, artworkRemoved = 0} = await mediaPipeline.clearCache({validArtworkKeys});
-    const parts = ['观看记录缓存已清理'];
-    if (pruneArtwork) parts.push(artworkRemoved ? `已清理 ${artworkRemoved} 个失效海报缩略图` : '有效海报缩略图已保留');
-    parts.push(deferred ? `${deferred} 个活动兼容流将在使用结束后释放` : '活动播放保持不变');
-    return {cleared:true,deferred,artworkRemoved,message:parts.join('，')};
+    return {cleared:true,deferred,artworkRemoved,message:deferred ? `缓存已清理，正在播放的影片将在结束后释放` : '缓存已清理，当前播放不受影响'};
   }
   function stopListener(port) {
     const server = servers.get(port); if (!server) return;
