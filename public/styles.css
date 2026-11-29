@@ -505,6 +505,10 @@ input:focus-visible {
   border-radius: 6px;
   display: flex;
   align-items: center;
+  transition: color 0.18s, background 0.18s;
+}
+.segmented button:hover {
+  color: #dceaf5;
 }
 .segmented button.active {
   background: linear-gradient(135deg, rgba(94, 245, 204, 0.26), rgba(86, 194, 255, 0.2));
@@ -513,29 +517,6 @@ input:focus-visible {
 .segmented .icon {
   width: 16px;
   height: 16px;
-}
-.all-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 32px;
-  padding: 0 13px;
-  border-radius: 9px;
-  font-size: 12px;
-  font-weight: 550;
-  color: #8ea6b8;
-  background: rgba(34, 47, 62, 0.84);
-  border: 1px solid rgba(166, 226, 255, 0.14);
-  transition: border-color 0.2s, background 0.2s, color 0.2s;
-}
-.all-toggle-btn:hover {
-  border-color: rgba(94, 245, 204, 0.45);
-  color: #e9fbf5;
-}
-.all-toggle-btn.active {
-  background: linear-gradient(135deg, rgba(94, 245, 204, 0.26), rgba(86, 194, 255, 0.2));
-  border-color: rgba(94, 245, 204, 0.5);
-  color: #e9fbf5;
 }
 .folder-grid {
   display: grid;

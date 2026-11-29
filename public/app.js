@@ -15,6 +15,8 @@ const paths = {
   pause: '<path d="M8 5v14M16 5v14"/>',
   library:
     '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  tiles:
+    '<rect x="3" y="3" width="4" height="4" rx="1"/><rect x="10" y="3" width="4" height="4" rx="1"/><rect x="17" y="3" width="4" height="4" rx="1"/><rect x="3" y="10" width="4" height="4" rx="1"/><rect x="10" y="10" width="4" height="4" rx="1"/><rect x="17" y="10" width="4" height="4" rx="1"/><rect x="3" y="17" width="4" height="4" rx="1"/><rect x="10" y="17" width="4" height="4" rx="1"/><rect x="17" y="17" width="4" height="4" rx="1"/>',
   folder:
     '<path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -514,12 +516,13 @@ function renderLibrary() {
       ).join("")}</nav>`
     : "";
   const showAllToggle = configured && view === "library" && !query && !directory;
-  const allToggleButton = showAllToggle
-    ? `<button type="button" class="all-toggle-btn${flatAll ? " active" : ""}" data-action="toggle-all" aria-pressed="${flatAll}" title="按年份倒序平铺所有视频">所有</button>`
+  const allSegmentButton = showAllToggle
+    ? `<button type="button" class="${flatAll ? "active" : ""}" data-action="toggle-all" aria-label="所有视频（按年份倒序）" aria-pressed="${flatAll}" title="所有视频（按年份倒序）">${icon("tiles")}</button>`
     : "";
+  const segmentedControl = `<div class="segmented" aria-label="显示方式"><button type="button" class="${!flatAll && layout === "grid" ? "active" : ""}" data-layout="grid" aria-label="网格视图" title="网格视图">${icon("library")}</button><button type="button" class="${!flatAll && layout === "list" ? "active" : ""}" data-layout="list" aria-label="列表视图" title="列表视图">${icon("list")}</button>${allSegmentButton}</div>`;
   const headingActions = configured && (items.length || dirs.length || shelves.length || !home)
-    ? `<div class="heading-actions"><div class="segmented" aria-label="显示方式"><button class="${layout === "grid" ? "active" : ""}" data-layout="grid" aria-label="网格视图">${icon("library")}</button><button class="${layout === "list" ? "active" : ""}" data-layout="list" aria-label="列表视图">${icon("list")}</button></div>${allToggleButton}${iconButton("refresh", "刷新资源索引", "refresh")}</div>`
-    : configured ? `<div class="heading-actions">${allToggleButton}${iconButton("refresh", "刷新资源索引", "refresh")}</div>` : "";
+    ? `<div class="heading-actions">${segmentedControl}${iconButton("refresh", "刷新资源索引", "refresh")}</div>`
+    : configured ? `<div class="heading-actions">${showAllToggle ? segmentedControl : ""}${iconButton("refresh", "刷新资源索引", "refresh")}</div>` : "";
   const loadMore = items.length < libraryData.total
     ? '<button class="button secondary load-more" data-action="more">加载更多视频</button>' : "";
   const empty = `<div class="empty-state">${icon(view === "recent" ? "clock" : "film")}<h3>${query ? "未找到匹配的视频" : view === "recent" ? "还没有观看记录" : serverState.scan?.scanning ? "正在扫描视频" : "这里还没有视频"}</h3><p>${query ? "可以用片名、年份或原文件名搜索。" : view === "recent" ? "开启缓存后，观看进度会记录在这里。" : "添加视频目录后即可浏览本地收藏。"}</p>${!configured ? '<button class="button primary" data-action="settings">添加视频目录</button>' : ""}</div>`;
@@ -556,6 +559,7 @@ function renderLibrary() {
   $$("[data-action='toggle-all']").forEach((button) =>
     button.addEventListener("click", () => {
       allMode = !allMode;
+      if (allMode) layout = "grid";
       page = 1;
       saveLocation(true);
       loadLibrary();
@@ -575,9 +579,17 @@ function renderLibrary() {
   );
   $$("[data-layout]").forEach((button) =>
     button.addEventListener("click", () => {
+      const wasAll = allMode;
+      allMode = false;
       layout = button.dataset.layout;
-      saveLocation();
-      renderLibrary();
+      if (wasAll) {
+        page = 1;
+        saveLocation(true);
+        loadLibrary();
+      } else {
+        saveLocation();
+        renderLibrary();
+      }
     }),
   );
   $$('a[target="_blank"]').forEach((link) =>
