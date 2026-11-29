@@ -421,13 +421,12 @@ input:focus-visible {
   box-shadow: 0 12px 28px rgba(94, 245, 204, 0.38);
 }
 .button.secondary {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(32, 46, 64, 0.84);
   border: 1px solid rgba(166, 226, 255, 0.22);
   color: #e4f0f8;
-  backdrop-filter: blur(12px);
 }
 .button.secondary:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(44, 62, 86, 0.92);
   border-color: rgba(94, 245, 204, 0.45);
 }
 .hero-corner {
@@ -1747,6 +1746,11 @@ input:focus-visible {
 .player-topbar-left {
   display: flex;
   align-items: center;
+}
+.player-topbar .topbar-actions .button.secondary {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 16px;
 }
 .player-layout {
   display: grid;
